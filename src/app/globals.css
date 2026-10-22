@@ -1,26 +1,571 @@
 @import "tailwindcss";
 
+/* ============================================================
+   BRAND TOKENS — single source of truth
+   Light theme values set on :root, dark theme on .dark
+   ============================================================ */
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* Brand palette */
+  --color-primary:    #087A43;
+  --color-deep:       #064E32;
+  --color-bright:     #10A65A;
+  --color-gold:       #F4C542;
+  --color-gold-dark:  #C49A20;   /* darker gold for hover states */
+
+  /* Surfaces */
+  --color-surface:    #FFFFFF;
+  --color-bg:         #F7FAF8;
+  --color-card:       #FFFFFF;
+
+  /* Text */
+  --color-text:       #17251D;
+  --color-muted:      #64746A;
+  --color-on-primary: #FFFFFF;
+  --color-on-gold:    #17251D;  /* dark text on gold — required for contrast */
+
+  /* Borders */
+  --color-border:     #DCE7DF;
+  --color-border-strong: #B8CCBC;
+
+  /* Focus ring */
+  --color-focus:      #087A43;
+
+  /* Radii — two only */
+  --radius-sm:  8px;
+  --radius-md: 16px;
+
+  /* Type scale */
+  --text-xs:   0.75rem;
+  --text-sm:   0.875rem;
+  --text-base: 1rem;
+  --text-lg:   1.125rem;
+  --text-xl:   1.25rem;
+  --text-2xl:  1.5rem;
+
+  /* Shadows — hairline-first */
+  --shadow-card: 0 1px 3px 0 rgb(0 0 0 / 0.06), 0 1px 2px -1px rgb(0 0 0 / 0.04);
+  --shadow-lifted: 0 4px 16px -2px rgb(0 0 0 / 0.08), 0 2px 6px -2px rgb(0 0 0 / 0.04);
+
+  color-scheme: light;
 }
+
+.dark {
+  /* Green-tinted near-blacks */
+  --color-bg:         #0E1A12;
+  --color-surface:    #162218;
+  --color-card:       #1C2E22;
+
+  /* Lifted greens */
+  --color-primary:    #12B360;
+  --color-deep:       #0E8A49;
+  --color-bright:     #1DD97A;
+
+  /* Gold — same hue, slightly brighter */
+  --color-gold:       #F9D160;
+  --color-gold-dark:  #D4A820;
+
+  /* Text — verified ≥4.5:1 on dark surfaces */
+  --color-text:       #E8F4EC;   /* ~14:1 on #0E1A12 */
+  --color-muted:      #8EAD96;   /* ~4.7:1 on #0E1A12 */
+  --color-on-primary: #0E1A12;
+  --color-on-gold:    #17251D;
+
+  /* Borders */
+  --color-border:     #2A3D2E;
+  --color-border-strong: #3A5240;
+
+  /* Focus */
+  --color-focus:      #12B360;
+
+  /* Shadows — subtler in dark mode */
+  --shadow-card: 0 1px 3px 0 rgb(0 0 0 / 0.3), 0 1px 2px -1px rgb(0 0 0 / 0.2);
+  --shadow-lifted: 0 4px 16px -2px rgb(0 0 0 / 0.4), 0 2px 6px -2px rgb(0 0 0 / 0.2);
+
+  color-scheme: dark;
+}
+
+/* ============================================================
+   TAILWIND v4 — theme registration (@theme inline)
+   Maps CSS variables into Tailwind utility classes
+   ============================================================ */
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  /* Colors */
+  --color-brand-primary:    var(--color-primary);
+  --color-brand-deep:       var(--color-deep);
+  --color-brand-bright:     var(--color-bright);
+  --color-brand-gold:       var(--color-gold);
+  --color-brand-gold-dark:  var(--color-gold-dark);
+  --color-surface:          var(--color-surface);
+  --color-background:       var(--color-bg);
+  --color-card:             var(--color-card);
+  --color-text:             var(--color-text);
+  --color-muted:            var(--color-muted);
+  --color-on-primary:       var(--color-on-primary);
+  --color-on-gold:          var(--color-on-gold);
+  --color-border:           var(--color-border);
+  --color-border-strong:    var(--color-border-strong);
+  --color-focus-ring:       var(--color-focus);
+
+  /* Radii */
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+
+  /* Shadows */
+  --shadow-card:   var(--shadow-card);
+  --shadow-lifted: var(--shadow-lifted);
+
+  /* Fonts */
+  --font-display: var(--font-dm-sans), system-ui, sans-serif;
+  --font-body:    var(--font-inter), system-ui, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ============================================================
+   BASE STYLES
+   ============================================================ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+  tab-size: 4;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
   }
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  font-size: var(--text-base);
+  line-height: 1.6;
+  min-height: 100dvh;
+  margin: 0;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Heading font */
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-display);
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+  color: var(--color-text);
+  margin-top: 0;
+}
+
+/* Fluid heading scale */
+h1 { font-size: clamp(2.25rem, 5vw + 0.5rem, 3.75rem); font-weight: 700; }
+h2 { font-size: clamp(1.5rem,  3vw + 0.5rem, 2.5rem);  font-weight: 700; }
+h3 { font-size: clamp(1.125rem, 1.5vw + 0.5rem, 1.5rem); font-weight: 600; }
+h4 { font-size: var(--text-xl); font-weight: 600; }
+
+p {
+  max-width: 65ch;
+  line-height: 1.6;
+  margin-top: 0;
+}
+
+/* Links */
+a {
+  color: var(--color-primary);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+a:hover {
+  color: var(--color-bright);
+}
+
+/* Selection */
+::selection {
+  background-color: var(--color-gold);
+  color: var(--color-on-gold);
+}
+
+/* Focus ring — consistent site-wide */
+:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Tabular numerals where precision matters */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============================================================
+   LAYOUT PRIMITIVES
+   ============================================================ */
+
+.container {
+  width: 100%;
+  max-width: 1200px;
+  margin-inline: auto;
+  padding-inline: 1.5rem; /* 24px */
+}
+
+@media (min-width: 768px) {
+  .container {
+    padding-inline: 3rem; /* 48px */
+  }
+}
+
+/* Section padding scale */
+.section {
+  padding-block: 4rem; /* 64px mobile */
+  scroll-margin-top: 80px; /* clear sticky header */
+}
+
+@media (min-width: 768px) {
+  .section {
+    padding-block: 6rem; /* 96px desktop */
+  }
+}
+
+/* ============================================================
+   COMPONENT PRIMITIVES
+   ============================================================ */
+
+/* Card */
+.card {
+  background-color: var(--color-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+  padding: 1.5rem;
+}
+
+/* Hairline divider */
+.divider {
+  border: none;
+  border-top: 1px solid var(--color-border);
+  margin-block: 0;
+}
+
+/* ============================================================
+   BUTTON SYSTEM
+   Three variants: primary (gold), secondary, ghost
+   Identical height (44px), padding, and focus ring
+   ============================================================ */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  height: 44px;
+  padding-inline: 1.25rem;
+  font-family: var(--font-display);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  border-radius: var(--radius-sm);
+  border: 2px solid transparent;
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 200ms ease-out,
+              border-color 200ms ease-out,
+              color 200ms ease-out,
+              box-shadow 200ms ease-out;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn { transition: none; }
+}
+
+/* Primary — gold, dark text */
+.btn-primary {
+  background-color: var(--color-gold);
+  color: var(--color-on-gold);
+  border-color: var(--color-gold);
+}
+.btn-primary:hover:not(:disabled) {
+  background-color: var(--color-gold-dark);
+  border-color: var(--color-gold-dark);
+  color: var(--color-on-gold);
+}
+
+/* Secondary — outlined green */
+.btn-secondary {
+  background-color: transparent;
+  color: var(--color-primary);
+  border-color: var(--color-primary);
+}
+.btn-secondary:hover:not(:disabled) {
+  background-color: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+/* Ghost — subtle */
+.btn-ghost {
+  background-color: transparent;
+  color: var(--color-text);
+  border-color: var(--color-border);
+}
+.btn-ghost:hover:not(:disabled) {
+  background-color: var(--color-border);
+  color: var(--color-text);
+}
+
+/* Inverse — for use on dark/green surfaces */
+.btn-inverse {
+  background-color: transparent;
+  color: #FFFFFF;
+  border-color: rgba(255, 255, 255, 0.6);
+}
+.btn-inverse:hover:not(:disabled) {
+  background-color: rgba(255, 255, 255, 0.12);
+  border-color: #FFFFFF;
+}
+
+/* Disabled state */
+.btn:disabled,
+.btn[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+/* Sizes */
+.btn-sm {
+  height: 36px;
+  padding-inline: 1rem;
+  font-size: var(--text-xs);
+}
+.btn-lg {
+  height: 52px;
+  padding-inline: 1.75rem;
+  font-size: var(--text-base);
+}
+
+/* ============================================================
+   FORM ELEMENTS
+   ============================================================ */
+
+.form-label {
+  display: block;
+  font-family: var(--font-display);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-text);
+  margin-bottom: 0.375rem;
+}
+
+.form-label .required-mark {
+  color: #C0392B;
+  margin-left: 0.2em;
+  font-weight: 700;
+}
+.dark .form-label .required-mark {
+  color: #FF6B6B;
+}
+
+.form-input,
+.form-select,
+.form-textarea {
+  width: 100%;
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  padding: 0.625rem 0.875rem;
+  font-family: var(--font-body);
+  font-size: var(--text-base);
+  line-height: 1.5;
+  transition: border-color 200ms ease-out, box-shadow 200ms ease-out;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.form-input:focus,
+.form-select:focus,
+.form-textarea:focus {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+  border-color: var(--color-primary);
+}
+
+.form-input[aria-invalid="true"],
+.form-select[aria-invalid="true"],
+.form-textarea[aria-invalid="true"] {
+  border-color: #C0392B;
+}
+
+.dark .form-input[aria-invalid="true"],
+.dark .form-select[aria-invalid="true"],
+.dark .form-textarea[aria-invalid="true"] {
+  border-color: #FF6B6B;
+}
+
+.form-error {
+  font-size: var(--text-sm);
+  color: #C0392B;
+  margin-top: 0.25rem;
+}
+
+.dark .form-error {
+  color: #FF6B6B;
+}
+
+.form-textarea {
+  resize: vertical;
+  min-height: 6rem;
+}
+
+/* Custom select arrow */
+.form-select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%2364746A' stroke-width='1.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.875rem center;
+  padding-right: 2.5rem;
+}
+
+/* ============================================================
+   HEADER
+   ============================================================ */
+
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background-color: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+  height: 68px;
+  display: flex;
+  align-items: center;
+}
+
+.site-header .container {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2rem;
+}
+
+/* ============================================================
+   ANNOUNCEMENT BAR
+   ============================================================ */
+
+.announcement-bar {
+  background-color: var(--color-deep);
+  color: rgba(255, 255, 255, 0.92);
+  font-size: var(--text-sm);
+  text-align: center;
+  padding-block: 0.5rem;
+  padding-inline: 1rem;
+}
+
+/* ============================================================
+   HERO
+   ============================================================ */
+
+.hero {
+  background: linear-gradient(135deg, var(--color-deep) 0%, var(--color-primary) 100%);
+  padding-block: 5rem 8rem;
+  overflow: hidden;
+  position: relative;
+}
+
+/* ============================================================
+   ANIMATIONS
+   ============================================================ */
+
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-in {
+  animation: fadeInUp 250ms ease-out both;
+}
+.animate-in-delay-1 { animation-delay: 80ms; }
+.animate-in-delay-2 { animation-delay: 160ms; }
+.animate-in-delay-3 { animation-delay: 240ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-in,
+  .animate-in-delay-1,
+  .animate-in-delay-2,
+  .animate-in-delay-3 {
+    animation: none;
+  }
+}
+
+/* ============================================================
+   FAQ details/summary
+   ============================================================ */
+
+.faq-item {
+  border-bottom: 1px solid var(--color-border);
+}
+
+.faq-item summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-block: 1.25rem;
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.faq-item summary::-webkit-details-marker { display: none; }
+
+.faq-item summary:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.faq-item[open] summary {
+  color: var(--color-primary);
+}
+
+.faq-chevron {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  transition: transform 200ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .faq-chevron { transition: none; }
+}
+
+.faq-item[open] .faq-chevron {
+  transform: rotate(180deg);
+}
+
+.faq-body {
+  padding-bottom: 1.25rem;
+  color: var(--color-muted);
+  max-width: 60ch;
 }

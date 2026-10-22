@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Exclude generated and dependency directories
+    "node_modules/**",
+    ".kiro/**",
   ]),
 ]);
 

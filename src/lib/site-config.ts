@@ -1,0 +1,56 @@
+/**
+ * Site-wide configuration for ElimuHost Systems.
+ * All contact channels default to empty strings — the UI degrades gracefully.
+ * Never add live credentials, phone numbers, or email addresses here.
+ */
+
+export const siteConfig = {
+  name: "ElimuHost Systems",
+  tagline: "Domains, Web Hosting & Business Email",
+  description:
+    "Explore domain registration, web hosting, and professional email solutions for businesses and organisations in Kenya and East Africa.",
+  url: "", // Set to the production URL when available, e.g. "https://elimuhost.co.ke"
+
+  announcement: {
+    // Leave message empty to hide the bar entirely.
+    message: "Your online presence starts here.",
+    link: "",
+    linkLabel: "",
+  },
+
+  nav: [
+    { label: "Home", href: "/" },
+    { label: "Domains", href: "#domains" },
+    { label: "Web Hosting", href: "#hosting" },
+    { label: "Business Email", href: "#email" },
+    { label: "About", href: "#about" },
+    { label: "Contact", href: "#contact" },
+  ],
+
+  /** Contact channels — all empty by default. Populate as services are enabled. */
+  contact: {
+    email: "",      // e.g. "hello@elimuhost.co.ke"
+    phone: "",      // e.g. "+254 700 000 000"
+    whatsapp: "",   // e.g. "+254 700 000 000"
+    address: "",    // e.g. "Nairobi, Kenya"
+  },
+
+  footer: {
+    services: [
+      { label: "Domain Registration", href: "#domains" },
+      { label: "Web Hosting", href: "#hosting" },
+      { label: "Business Email", href: "#email" },
+    ],
+    company: [
+      { label: "About", href: "#about" },
+      { label: "How It Works", href: "#how-it-works" },
+      { label: "Contact", href: "#contact" },
+    ],
+    legal: [
+      { label: "Privacy Policy (Draft)", href: "/privacy" },
+      { label: "Terms of Service (Draft)", href: "/terms" },
+    ],
+  },
+
+  parentCompany: "Elimu Holdings",
+} as const;
