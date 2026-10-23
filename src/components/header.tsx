@@ -1,5 +1,5 @@
 import { siteConfig } from "@/lib/site-config";
-import { integrations } from "@/lib/integrations";
+import { whmcsUrl, whmcsRoutes } from "@/lib/integrations";
 import Link from "next/link";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { MobileNav } from "@/components/mobile-nav";
@@ -93,16 +93,28 @@ function AnnouncementBar() {
 }
 
 /* ----------------------------------------------------------------
-   Portal button — disabled with helper text when URL is empty
+   Portal / account buttons — driven by whmcsUrl()
    ---------------------------------------------------------------- */
 function PortalButton() {
-  const portalUrl = integrations.whmcs.portalUrl;
+  const portalUrl  = whmcsUrl(whmcsRoutes.clientArea);
+  const registerUrl = whmcsUrl(whmcsRoutes.register);
 
   if (portalUrl) {
     return (
-      <a href={portalUrl} className="btn btn-primary btn-sm">
-        Customer Portal
-      </a>
+      <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+        {registerUrl && (
+          <a
+            href={registerUrl}
+            className="btn btn-ghost btn-sm"
+            style={{ whiteSpace: "nowrap" }}
+          >
+            Create account
+          </a>
+        )}
+        <a href={portalUrl} className="btn btn-primary btn-sm" style={{ whiteSpace: "nowrap" }}>
+          Customer Portal
+        </a>
+      </div>
     );
   }
 

@@ -1,4 +1,5 @@
 import { plans } from "@/lib/plans";
+import { whmcsUrl, whmcsRoutes } from "@/lib/integrations";
 
 function CheckIcon() {
   return (
@@ -131,14 +132,22 @@ export function HostingPlans() {
                 ))}
               </ul>
 
-              {/* CTA */}
-              <a
-                href={plan.cta.href}
-                className="btn btn-secondary"
-                style={{ marginTop: "auto", justifyContent: "center" }}
-              >
-                {plan.cta.label}
-              </a>
+              {/* CTA — links to WHMCS cart when product ID is set and URL is valid */}
+              {(() => {
+                const cartHref =
+                  plan.whmcsProductId != null
+                    ? whmcsUrl(whmcsRoutes.cart, `a=add&pid=${plan.whmcsProductId}`)
+                    : null;
+                return (
+                  <a
+                    href={cartHref ?? plan.cta.href}
+                    className="btn btn-secondary"
+                    style={{ marginTop: "auto", justifyContent: "center" }}
+                  >
+                    {plan.cta.label}
+                  </a>
+                );
+              })()}
             </div>
           ))}
         </div>

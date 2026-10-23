@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { siteConfig } from "@/lib/site-config";
-import { integrations } from "@/lib/integrations";
+import { whmcsUrl, whmcsRoutes } from "@/lib/integrations";
 
 export function MobileNav() {
   const [open, setOpen] = useState(false);
@@ -52,7 +52,8 @@ export function MobileNav() {
     toggleRef.current?.focus();
   }
 
-  const portalUrl = integrations.whmcs.portalUrl;
+  const portalUrl   = whmcsUrl(whmcsRoutes.clientArea);
+  const registerUrl = whmcsUrl(whmcsRoutes.register);
 
   return (
     <>
@@ -150,16 +151,28 @@ export function MobileNav() {
           ))}
         </nav>
 
-        <div style={{ marginTop: "1rem" }}>
+        <div style={{ marginTop: "1rem", display: "flex", flexDirection: "column", gap: "0.5rem" }}>
           {portalUrl ? (
-            <a
-              href={portalUrl}
-              className="btn btn-primary"
-              style={{ width: "100%", justifyContent: "center" }}
-              onClick={close}
-            >
-              Customer Portal
-            </a>
+            <>
+              <a
+                href={portalUrl}
+                className="btn btn-primary"
+                style={{ width: "100%", justifyContent: "center" }}
+                onClick={close}
+              >
+                Customer Portal
+              </a>
+              {registerUrl && (
+                <a
+                  href={registerUrl}
+                  className="btn btn-ghost"
+                  style={{ width: "100%", justifyContent: "center" }}
+                  onClick={close}
+                >
+                  Create account
+                </a>
+              )}
+            </>
           ) : (
             <div>
               <button

@@ -18,6 +18,12 @@ export interface Plan {
     label: string;
     href: string;
   };
+  /**
+   * WHMCS product ID for this plan.
+   * Leave undefined until the product is created in WHMCS and its ID is confirmed.
+   * When set and NEXT_PUBLIC_WHMCS_URL is valid, the CTA links to cart.php?a=add&pid=ID.
+   */
+  whmcsProductId?: number;
 }
 
 export const plans: Plan[] = [

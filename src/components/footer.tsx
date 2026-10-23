@@ -1,5 +1,6 @@
 import { siteConfig } from "@/lib/site-config";
 import Link from "next/link";
+import { whmcsUrl, whmcsRoutes } from "@/lib/integrations";
 
 function Wordmark() {
   return (
@@ -29,6 +30,7 @@ function Wordmark() {
 export async function Footer() {
   "use cache";
   const year = new Date().getFullYear();
+  const clientAreaUrl = whmcsUrl(whmcsRoutes.clientArea);
 
   return (
     <footer
@@ -115,6 +117,16 @@ export async function Footer() {
                   </a>
                 </li>
               ))}
+              {clientAreaUrl && (
+                <li>
+                  <a
+                    href={clientAreaUrl}
+                    style={{ fontSize: "var(--text-sm)", color: "var(--color-muted)", textDecoration: "none" }}
+                  >
+                    Client Area
+                  </a>
+                </li>
+              )}
             </ul>
           </div>
 

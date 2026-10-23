@@ -1,83 +1,131 @@
 /**
- * Integration placeholders for ElimuHost Systems.
+ * Integration configuration for ElimuHost Systems.
  *
- * Every status is "not_connected". These entries document what will be wired
- * up in the future. ALL credentials, tokens, API keys, and live URLs must
- * live server-side (environment variables, never committed). No browser code
- * may call KeNIC EPP, WHMCS, or any payment provider directly.
+ * WHMCS URL is read from NEXT_PUBLIC_WHMCS_URL at build time.
+ * ALL other credentials (API keys, EPP passwords, payment secrets) must remain
+ * in server-side environment variables and never appear in this file or any
+ * client-side code. No browser code may call the WHMCS API directly.
  */
 
 export type IntegrationStatus = "not_connected" | "connected" | "error";
 
 export interface Integration {
   status: IntegrationStatus;
-  /** Human-readable description of what this integration does. */
   description: string;
-  /** Reminder: credentials must be stored as server-side environment variables only. */
   credentialsNote: string;
 }
 
 export interface WhmcsIntegration extends Integration {
-  /**
-   * URL of the WHMCS customer portal.
-   * Leave empty until the portal is configured and tested.
-   * The UI renders a disabled button when this is empty.
-   */
+  /** Resolved from NEXT_PUBLIC_WHMCS_URL. Empty string when not configured. */
   portalUrl: string;
 }
 
 export interface Integrations {
-  /** WHMCS — customer portal, billing, and order management. */
   whmcs: WhmcsIntegration;
-  /** KeNIC EPP — .co.ke and .ke domain availability and registration. */
   domainRegistry: Integration;
-  /** Hosting provisioning — account creation after a hosting order is placed. */
   hostingProvisioning: Integration;
-  /** Business email — mailbox provisioning and DNS configuration. */
   businessEmail: Integration;
-  /** Payment gateway — M-Pesa, card, or other methods. */
   payments: Integration;
 }
 
+/* ----------------------------------------------------------------
+   Standard WHMCS client-facing routes (no admin paths)
+   ---------------------------------------------------------------- */
+export const whmcsRoutes = {
+  clientArea: "/clientarea.php",
+  register:   "/register.php",
+  cart:       "/cart.php",
+} as const;
+
+/* ----------------------------------------------------------------
+   whmcsUrl(path) — single source of truth for all WHMCS links.
+   Reads process.env.NEXT_PUBLIC_WHMCS_URL with the literal expression
+   so Next.js can inline it at build time.
+   Returns null when the variable is missing or not a valid https:// URL.
+   Never throws.
+   ---------------------------------------------------------------- */
+function resolveBase(): string | null {
+  // Literal expression — required for Next.js NEXT_PUBLIC_ inlining.
+  const raw = process.env.NEXT_PUBLIC_WHMCS_URL;
+  if (!raw) {
+    if (process.env.NODE_ENV === "development") {
+      console.warn(
+        "[ElimuHost] NEXT_PUBLIC_WHMCS_URL is not set. " +
+        "Customer Portal links will be disabled. " +
+        "Add it to .env.local to enable them locally."
+      );
+    }
+    return null;
+  }
+  const trimmed = raw.trim().replace(/\/+$/, "");
+  if (!trimmed.startsWith("https://")) {
+    if (process.env.NODE_ENV === "development") {
+      console.warn(
+        "[ElimuHost] NEXT_PUBLIC_WHMCS_URL must start with https://. " +
+        `Received: "${trimmed}". Links will be disabled.`
+      );
+    }
+    return null;
+  }
+  return trimmed;
+}
+
+const _base = resolveBase();
+
+/**
+ * Returns a full WHMCS URL for the given path (e.g. whmcsRoutes.clientArea),
+ * or null when the base URL is not configured or invalid.
+ * Optionally append query params: whmcsUrl(whmcsRoutes.cart, "a=add&pid=1")
+ */
+export function whmcsUrl(path: string, query?: string): string | null {
+  if (!_base) return null;
+  const q = query ? `?${query}` : "";
+  return `${_base}${path}${q}`;
+}
+
+/* ----------------------------------------------------------------
+   Integrations object
+   ---------------------------------------------------------------- */
 export const integrations: Integrations = {
   whmcs: {
-    status: "not_connected",
-    portalUrl: "", // Will be set to the live WHMCS URL, e.g. "https://portal.elimuhost.co.ke"
+    status: _base ? "connected" : "not_connected",
+    portalUrl: _base ? `${_base}${whmcsRoutes.clientArea}` : "",
     description:
-      "WHMCS customer portal for billing, order management, and support tickets. Will be connected once the WHMCS instance is provisioned.",
+      "WHMCS customer portal for billing, order management, and support tickets.",
     credentialsNote:
-      "WHMCS API identifier and secret must be stored in server-side environment variables.",
+      "WHMCS API identifier and secret must remain in server-side environment variables.",
   },
 
   domainRegistry: {
     status: "not_connected",
     description:
-      "KeNIC EPP connection for real-time .co.ke / .ke domain availability checks and registration. Will be connected once KeNIC registrar credentials are issued.",
+      "KeNIC EPP for real-time .co.ke / .ke domain availability and registration. " +
+      "Requires KeNIC registrar credentials.",
     credentialsNote:
-      "KeNIC EPP username, password, and server host must be stored in server-side environment variables.",
+      "KeNIC EPP username, password, and server host must be server-side environment variables.",
   },
 
   hostingProvisioning: {
     status: "not_connected",
     description:
-      "Automated hosting account creation via cPanel / DirectAdmin API after order completion. Will be connected once the hosting environment is configured.",
+      "Automated hosting account creation via cPanel / DirectAdmin API after order completion.",
     credentialsNote:
-      "Control panel API tokens must be stored in server-side environment variables.",
+      "Control panel API tokens must be server-side environment variables.",
   },
 
   businessEmail: {
     status: "not_connected",
     description:
-      "Business email mailbox provisioning and DNS record management. Provider and API to be decided.",
+      "Business email mailbox provisioning and DNS record management. Provider to be decided.",
     credentialsNote:
-      "Email provider API keys must be stored in server-side environment variables.",
+      "Email provider API keys must be server-side environment variables.",
   },
 
   payments: {
     status: "not_connected",
     description:
-      "Payment gateway integration (M-Pesa STK Push, card payments). Will be connected once merchant accounts and API access are approved.",
+      "Payment gateway (M-Pesa STK Push, card). Requires approved merchant accounts.",
     credentialsNote:
-      "Payment API keys and consumer secrets must be stored in server-side environment variables.",
+      "Payment API keys and consumer secrets must be server-side environment variables.",
   },
 };
