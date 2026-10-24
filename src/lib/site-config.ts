@@ -38,13 +38,18 @@ export const siteConfig = {
   footer: {
     services: [
       { label: "Domain Registration", href: "#domains" },
-      { label: "Web Hosting", href: "#hosting" },
+      { label: "Web Hosting", href: "/hosting" },
       { label: "Business Email", href: "#email" },
     ],
     company: [
       { label: "About", href: "#about" },
       { label: "How It Works", href: "#how-it-works" },
       { label: "Contact", href: "#contact" },
+      { label: "Client Area", href: "/client-area" },
+    ],
+    account: [
+      { label: "Sign in", href: "/login" },
+      { label: "Create account", href: "/register" },
     ],
     legal: [
       { label: "Privacy Policy (Draft)", href: "/privacy" },

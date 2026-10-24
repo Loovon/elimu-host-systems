@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { siteConfig } from "@/lib/site-config";
 import { whmcsUrl, whmcsRoutes } from "@/lib/integrations";
 
-export function MobileNav() {
+export function MobileNav({ isSignedIn = false }: { isSignedIn?: boolean }) {
   const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
@@ -36,8 +36,6 @@ export function MobileNav() {
     if (open) {
       const first = menuRef.current?.querySelector<HTMLElement>("a, button");
       first?.focus();
-    } else {
-      // focus returns to toggle when closed programmatically
     }
   }, [open]);
 
@@ -52,8 +50,7 @@ export function MobileNav() {
     toggleRef.current?.focus();
   }
 
-  const portalUrl   = whmcsUrl(whmcsRoutes.clientArea);
-  const registerUrl = whmcsUrl(whmcsRoutes.register);
+  const portalUrl = whmcsUrl(whmcsRoutes.clientArea);
 
   return (
     <>
@@ -76,13 +73,11 @@ export function MobileNav() {
         }}
       >
         {open ? (
-          /* X icon */
           <svg width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden="true" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
             <line x1="4" y1="4" x2="18" y2="18" />
             <line x1="18" y1="4" x2="4" y2="18" />
           </svg>
         ) : (
-          /* Hamburger icon */
           <svg width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden="true" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
             <line x1="3" y1="6" x2="19" y2="6" />
             <line x1="3" y1="11" x2="19" y2="11" />
@@ -152,26 +147,33 @@ export function MobileNav() {
         </nav>
 
         <div style={{ marginTop: "1rem", display: "flex", flexDirection: "column", gap: "0.5rem" }}>
-          {portalUrl ? (
+          {isSignedIn ? (
+            <a
+              href="/client-area"
+              className="btn btn-primary"
+              style={{ width: "100%", justifyContent: "center" }}
+              onClick={close}
+            >
+              Client Area
+            </a>
+          ) : portalUrl ? (
             <>
               <a
-                href={portalUrl}
+                href="/register"
                 className="btn btn-primary"
                 style={{ width: "100%", justifyContent: "center" }}
                 onClick={close}
               >
-                Customer Portal
+                Create account
               </a>
-              {registerUrl && (
-                <a
-                  href={registerUrl}
-                  className="btn btn-ghost"
-                  style={{ width: "100%", justifyContent: "center" }}
-                  onClick={close}
-                >
-                  Create account
-                </a>
-              )}
+              <a
+                href="/login"
+                className="btn btn-ghost"
+                style={{ width: "100%", justifyContent: "center" }}
+                onClick={close}
+              >
+                Sign in
+              </a>
             </>
           ) : (
             <div>

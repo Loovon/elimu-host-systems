@@ -1,6 +1,5 @@
 import { siteConfig } from "@/lib/site-config";
 import Link from "next/link";
-import { whmcsUrl, whmcsRoutes } from "@/lib/integrations";
 
 function Wordmark() {
   return (
@@ -30,7 +29,6 @@ function Wordmark() {
 export async function Footer() {
   "use cache";
   const year = new Date().getFullYear();
-  const clientAreaUrl = whmcsUrl(whmcsRoutes.clientArea);
 
   return (
     <footer
@@ -117,16 +115,33 @@ export async function Footer() {
                   </a>
                 </li>
               ))}
-              {clientAreaUrl && (
-                <li>
+            </ul>
+          </div>
+
+          {/* Account */}
+          <div>
+            <p
+              style={{
+                fontFamily: "var(--font-display)",
+                fontWeight: 600,
+                fontSize: "var(--text-sm)",
+                color: "var(--color-text)",
+                marginBottom: "0.75rem",
+              }}
+            >
+              Account
+            </p>
+            <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+              {siteConfig.footer.account.map((link) => (
+                <li key={link.href}>
                   <a
-                    href={clientAreaUrl}
+                    href={link.href}
                     style={{ fontSize: "var(--text-sm)", color: "var(--color-muted)", textDecoration: "none" }}
                   >
-                    Client Area
+                    {link.label}
                   </a>
                 </li>
-              )}
+              ))}
             </ul>
           </div>
 
@@ -196,7 +211,7 @@ export async function Footer() {
       <style>{`
         @media (min-width: 640px) {
           footer > .container > div:first-of-type[style*="grid-template-columns"] {
-            grid-template-columns: 2fr 1fr 1fr 1fr !important;
+            grid-template-columns: 2fr 1fr 1fr 1fr 1fr !important;
           }
         }
       `}</style>

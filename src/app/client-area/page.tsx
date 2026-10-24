@@ -1,0 +1,206 @@
+import { Suspense }            from "react";
+import { redirect }            from "next/navigation";
+import { getSession }          from "@/lib/whmcs/session";
+import { getClientsDetails, getClientsProducts, getInvoices, createSsoToken, type WhmcsClientProduct, type WhmcsInvoice } from "@/lib/whmcs/actions";
+import { whmcsUrl, whmcsRoutes } from "@/lib/integrations";
+import { Header }              from "@/components/header";
+import { Footer }              from "@/components/footer";
+import { LogoutButton }        from "./logout-button";
+
+export const metadata = {
+  title: "Client Area | ElimuHost Systems",
+};
+
+// --------------------------------------------------------------------------
+// Auth guard + data fetch
+// --------------------------------------------------------------------------
+
+async function ClientAreaContent() {
+  const session = await getSession();
+  if (!session) redirect("/login");
+
+  const [detailsResult, productsResult, invoicesResult] = await Promise.all([
+    getClientsDetails(session.clientId),
+    getClientsProducts(session.clientId),
+    getInvoices(session.clientId),
+  ]);
+
+  const client = detailsResult.success ? detailsResult.data : null;
+
+  const services = productsResult.success
+    ? (Array.isArray(productsResult.data.products?.product)
+        ? productsResult.data.products.product
+        : productsResult.data.products?.product
+          ? [productsResult.data.products.product as WhmcsClientProduct]
+          : [])
+    : [] as WhmcsClientProduct[];
+
+  const invoices = invoicesResult.success
+    ? (Array.isArray(invoicesResult.data.invoices?.invoice)
+        ? invoicesResult.data.invoices.invoice
+        : invoicesResult.data.invoices?.invoice
+          ? [invoicesResult.data.invoices.invoice as WhmcsInvoice]
+          : [])
+    : [] as WhmcsInvoice[];
+
+  // SSO link to client area home
+  const ssoResult = await createSsoToken(session.clientId, "clientarea:home");
+  const portalUrl = ssoResult.success
+    ? ssoResult.data.redirect_url
+    : whmcsUrl(whmcsRoutes.clientArea);
+
+  const name = client
+    ? `${String((client as Record<string, unknown>).firstname ?? "")} ${String((client as Record<string, unknown>).lastname ?? "")}`.trim()
+    : null;
+
+  const clientEmail = client ? String((client as Record<string, unknown>).email ?? "") : "";
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "2.5rem" }}>
+      {/* Header row */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "1rem" }}>
+        <div>
+          <h1 style={{ marginBottom: "0.25rem" }}>
+            {name ? `Welcome back, ${name.split(" ")[0]}` : "Client Area"}
+          </h1>
+          {client && (
+            <p style={{ color: "var(--color-muted)", marginBottom: 0, fontSize: "var(--text-sm)" }}>
+              {clientEmail}
+            </p>
+          )}
+        </div>
+        <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
+          {portalUrl && (
+            <a href={portalUrl} className="btn btn-secondary btn-sm">
+              Manage account
+            </a>
+          )}
+          <LogoutButton />
+        </div>
+      </div>
+
+      {/* Services */}
+      <div>
+        <h2 style={{ marginBottom: "1rem", fontSize: "var(--text-xl)" }}>Your services</h2>
+        {services.length === 0 ? (
+          <div className="card" style={{ padding: "1.5rem" }}>
+            <p style={{ color: "var(--color-muted)", marginBottom: "0.75rem" }}>
+              You don&apos;t have any active services yet.
+            </p>
+            <a href="/hosting" className="btn btn-primary btn-sm">Browse hosting plans</a>
+          </div>
+        ) : (
+          <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: "1rem" }}>
+            {services.map((s) => (
+              <div key={s.id} className="card" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "1rem" }}>
+                <div>
+                  <p style={{ fontFamily: "var(--font-display)", fontWeight: 600, marginBottom: "0.25rem" }}>{s.name}</p>
+                  {s.domain && <p style={{ fontSize: "var(--text-sm)", color: "var(--color-muted)", marginBottom: "0.25rem" }}>{s.domain}</p>}
+                  <p style={{ fontSize: "var(--text-xs)", color: "var(--color-muted)", marginBottom: 0 }}>
+                    Status: <strong>{s.status}</strong>
+                    {s.nextduedate && ` · Next due: ${s.nextduedate}`}
+                  </p>
+                </div>
+                <ServiceManageButton clientId={session.clientId} />
+              </div>
+            ))}
+          </div>
+        )}
+        <style>{`
+          @media (min-width: 768px) {
+            .services-grid { grid-template-columns: repeat(2, 1fr) !important; }
+          }
+        `}</style>
+      </div>
+
+      {/* Invoices */}
+      <div>
+        <h2 style={{ marginBottom: "1rem", fontSize: "var(--text-xl)" }}>Invoices</h2>
+        {invoices.length === 0 ? (
+          <p style={{ color: "var(--color-muted)" }}>No invoices found.</p>
+        ) : (
+          <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+            {invoices.slice(0, 10).map((inv) => (
+              <InvoiceRow key={inv.id} clientId={session.clientId} invoice={inv} />
+            ))}
+          </div>
+        )}
+        {invoices.length > 10 && (
+          <p style={{ marginTop: "0.75rem", fontSize: "var(--text-sm)", color: "var(--color-muted)" }}>
+            Showing 10 of {invoices.length} invoices.{" "}
+            {portalUrl && <a href={portalUrl}>View all in Customer Portal</a>}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// --------------------------------------------------------------------------
+// Sub-components
+// --------------------------------------------------------------------------
+
+async function ServiceManageButton({ clientId }: { clientId: number }) {
+  const sso = await createSsoToken(clientId, "clientarea:services");
+  const href = sso.success ? sso.data.redirect_url : whmcsUrl(whmcsRoutes.clientArea);
+  if (!href) return null;
+  return (
+    <a href={href} className="btn btn-ghost btn-sm">Manage</a>
+  );
+}
+
+async function InvoiceRow({ clientId, invoice }: { clientId: number; invoice: WhmcsInvoice }) {
+  const status = invoice.status.toLowerCase();
+  const isUnpaid = status === "unpaid";
+
+  let payUrl: string | null = null;
+  if (isUnpaid && invoice.id) {
+    const sso = await createSsoToken(clientId, `clientarea:invoice&invoiceid=${invoice.id}`);
+    payUrl = sso.success ? sso.data.redirect_url : whmcsUrl(whmcsRoutes.clientArea);
+  }
+
+  const statusColor = status === "paid" ? "var(--color-primary)" : status === "unpaid" ? "#C0392B" : "var(--color-muted)";
+
+  return (
+    <div className="card" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem", padding: "1rem 1.25rem" }}>
+      <div>
+        <p style={{ fontFamily: "var(--font-display)", fontWeight: 600, marginBottom: "0.125rem", fontSize: "var(--text-sm)" }}>
+          Invoice #{invoice.id}
+        </p>
+        <p style={{ fontSize: "var(--text-xs)", color: "var(--color-muted)", marginBottom: 0 }}>
+          Due: {invoice.duedate} · Total: {invoice.total}
+        </p>
+      </div>
+      <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+        <span style={{ fontSize: "var(--text-xs)", fontWeight: 600, color: statusColor, textTransform: "uppercase", letterSpacing: "0.05em" }}>
+          {invoice.status}
+        </span>
+        {isUnpaid && payUrl && (
+          <a href={payUrl} className="btn btn-primary btn-sm">Pay now</a>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// --------------------------------------------------------------------------
+// Page
+// --------------------------------------------------------------------------
+
+export default function ClientAreaPage() {
+  return (
+    <>
+      <Header />
+      <main id="main-content">
+        <section className="section" style={{ backgroundColor: "var(--color-bg)" }}>
+          <div className="container">
+            <Suspense fallback={<p style={{ color: "var(--color-muted)" }} aria-live="polite">Loading your account…</p>}>
+              <ClientAreaContent />
+            </Suspense>
+          </div>
+        </section>
+      </main>
+      <Footer />
+    </>
+  );
+}

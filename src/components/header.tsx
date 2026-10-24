@@ -1,11 +1,13 @@
+import { Suspense }    from "react";
 import { siteConfig } from "@/lib/site-config";
 import { whmcsUrl, whmcsRoutes } from "@/lib/integrations";
-import Link from "next/link";
+import { getSession }  from "@/lib/whmcs/session";
+import Link            from "next/link";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { MobileNav } from "@/components/mobile-nav";
+import { MobileNav }   from "@/components/mobile-nav";
 
 /* ----------------------------------------------------------------
-   Wordmark — "ElimuHost" bold + "Systems" lighter, with geometric SVG mark
+   Wordmark
    ---------------------------------------------------------------- */
 function Wordmark() {
   return (
@@ -20,56 +22,21 @@ function Wordmark() {
       }}
       aria-label="ElimuHost Systems — home"
     >
-      {/* Geometric mark — green square with rounded corners, white "e." */}
-      <svg
-        width="36"
-        height="36"
-        viewBox="0 0 36 36"
-        fill="none"
-        aria-hidden="true"
-        role="img"
-      >
+      <svg width="36" height="36" viewBox="0 0 36 36" fill="none" aria-hidden="true" role="img">
         <rect width="36" height="36" rx="8" fill="var(--color-primary)" />
-        {/* lowercase e */}
-        <text
-          x="7"
-          y="27"
-          fontFamily="Georgia, serif"
-          fontWeight="400"
-          fontSize="22"
-          fill="#FFFFFF"
-        >
-          e
-        </text>
-        {/* dot */}
+        <text x="7" y="27" fontFamily="Georgia, serif" fontWeight="400" fontSize="22" fill="#FFFFFF">e</text>
         <circle cx="28" cy="27" r="2.5" fill="var(--color-gold)" />
       </svg>
-
-      <span
-        style={{
-          fontFamily: "var(--font-display)",
-          fontSize: "1.125rem",
-          lineHeight: 1,
-          letterSpacing: "-0.02em",
-        }}
-      >
+      <span style={{ fontFamily: "var(--font-display)", fontSize: "1.125rem", lineHeight: 1, letterSpacing: "-0.02em" }}>
         <span style={{ fontWeight: 700, color: "var(--color-text)" }}>ElimuHost</span>
-        <span
-          style={{
-            fontWeight: 400,
-            color: "var(--color-muted)",
-            marginLeft: "0.25rem",
-          }}
-        >
-          Systems
-        </span>
+        <span style={{ fontWeight: 400, color: "var(--color-muted)", marginLeft: "0.25rem" }}>Systems</span>
       </span>
     </Link>
   );
 }
 
 /* ----------------------------------------------------------------
-   Announcement bar — renders nothing when message is empty
+   Announcement bar
    ---------------------------------------------------------------- */
 function AnnouncementBar() {
   const { message, link, linkLabel } = siteConfig.announcement;
@@ -78,73 +45,69 @@ function AnnouncementBar() {
     <div className="announcement-bar" role="banner">
       {message}
       {link && linkLabel && (
-        <>
-          {" "}
-          <a
-            href={link}
-            style={{ color: "var(--color-gold)", fontWeight: 600 }}
-          >
-            {linkLabel}
-          </a>
-        </>
+        <> <a href={link} style={{ color: "var(--color-gold)", fontWeight: 600 }}>{linkLabel}</a></>
       )}
     </div>
   );
 }
 
 /* ----------------------------------------------------------------
-   Portal / account buttons — driven by whmcsUrl()
+   Auth buttons — async server component, reads cookies.
+   Must be wrapped in <Suspense> by its parent so it streams
+   rather than blocking prerender.
    ---------------------------------------------------------------- */
-function PortalButton() {
-  const portalUrl  = whmcsUrl(whmcsRoutes.clientArea);
-  const registerUrl = whmcsUrl(whmcsRoutes.register);
+async function AuthButtons() {
+  const session   = await getSession();
+  const portalUrl = whmcsUrl(whmcsRoutes.clientArea);
 
-  if (portalUrl) {
+  if (session) {
     return (
       <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-        {registerUrl && (
-          <a
-            href={registerUrl}
-            className="btn btn-ghost btn-sm"
-            style={{ whiteSpace: "nowrap" }}
-          >
-            Create account
-          </a>
-        )}
-        <a href={portalUrl} className="btn btn-primary btn-sm" style={{ whiteSpace: "nowrap" }}>
-          Customer Portal
-        </a>
+        <Link href="/client-area" className="btn btn-ghost btn-sm" style={{ whiteSpace: "nowrap" }}>
+          Client Area
+        </Link>
       </div>
     );
   }
 
+  if (portalUrl) {
+    return (
+      <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+        <Link href="/login"    className="btn btn-ghost btn-sm"   style={{ whiteSpace: "nowrap" }}>Sign in</Link>
+        <Link href="/register" className="btn btn-primary btn-sm" style={{ whiteSpace: "nowrap" }}>Create account</Link>
+      </div>
+    );
+  }
+
+  // WHMCS URL not yet configured — show disabled state
   return (
     <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "0.25rem" }}>
-      <button
-        type="button"
-        className="btn btn-primary btn-sm"
-        aria-disabled="true"
-        disabled
-        title="Portal opening soon"
-      >
-        Customer Portal
-      </button>
-      <span
-        style={{
-          fontSize: "0.6875rem",
-          color: "var(--color-muted)",
-          whiteSpace: "nowrap",
-          lineHeight: 1,
-        }}
-      >
-        Portal opening soon
-      </span>
+      <Link href="/register" className="btn btn-primary btn-sm" style={{ whiteSpace: "nowrap" }}>
+        Create account
+      </Link>
     </div>
   );
 }
 
 /* ----------------------------------------------------------------
-   Main header
+   Mobile auth buttons — async, reads cookies, wrapped in Suspense
+   ---------------------------------------------------------------- */
+async function MobileAuthState() {
+  const session = await getSession();
+  return <MobileNav isSignedIn={session !== null} />;
+}
+
+/* ----------------------------------------------------------------
+   Auth button fallback — same dimensions, no layout shift
+   ---------------------------------------------------------------- */
+function AuthFallback() {
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", minWidth: 140, height: 36 }} aria-hidden="true" />
+  );
+}
+
+/* ----------------------------------------------------------------
+   Main header — sync, static shell; auth bits stream inside Suspense
    ---------------------------------------------------------------- */
 export function Header() {
   return (
@@ -157,21 +120,11 @@ export function Header() {
           {/* Desktop navigation */}
           <nav
             aria-label="Main navigation"
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "0.25rem",
-              flex: 1,
-              justifyContent: "center",
-            }}
+            style={{ display: "flex", alignItems: "center", gap: "0.25rem", flex: 1, justifyContent: "center" }}
             className="hidden-mobile"
           >
             {siteConfig.nav.map((item) => (
-              <a
-                key={item.href}
-                href={item.href}
-                className="site-nav-link"
-              >
+              <a key={item.href} href={item.href} className="site-nav-link">
                 {item.label}
               </a>
             ))}
@@ -180,17 +133,22 @@ export function Header() {
           {/* Right cluster */}
           <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", flexShrink: 0 }}>
             <ThemeToggle />
+            {/* Desktop: auth buttons stream in; placeholder avoids layout shift */}
             <span className="hidden-mobile">
-              <PortalButton />
+              <Suspense fallback={<AuthFallback />}>
+                <AuthButtons />
+              </Suspense>
             </span>
+            {/* Mobile: hamburger menu, auth state streams in */}
             <span className="visible-mobile">
-              <MobileNav />
+              <Suspense fallback={<MobileNav isSignedIn={false} />}>
+                <MobileAuthState />
+              </Suspense>
             </span>
           </div>
         </div>
       </header>
 
-      {/* Responsive visibility helpers and nav hover styles */}
       <style>{`
         .hidden-mobile { display: none !important; }
         .visible-mobile { display: flex !important; }
