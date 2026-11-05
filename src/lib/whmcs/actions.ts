@@ -41,16 +41,18 @@ interface GetPaymentMethodsResponse {
 }
 
 export interface WhmcsClientDetails {
-  id:        number;
-  firstname: string;
-  lastname:  string;
-  email:     string;
-  status:    string;
+  id:            number;
+  firstname:     string;
+  lastname:      string;
+  email:         string;
+  status:        string;
+  currency_code: string;
   [key: string]: unknown;
 }
 
 interface GetClientsDetailsResponse {
   result: "success";
+  client: WhmcsClientDetails;
   [key: string]: unknown;
 }
 
@@ -71,10 +73,14 @@ interface GetClientsProductsResponse {
 }
 
 export interface WhmcsInvoice {
-  id:      number;
-  total:   string;
-  status:  string;
-  duedate: string;
+  id:              number;
+  userid:          number;
+  total:           string;
+  status:          string;
+  duedate:         string;
+  currencycode:    string;
+  currencyprefix?: string;
+  currencysuffix?: string;
 }
 
 interface GetInvoicesResponse {
@@ -200,6 +206,26 @@ export async function getClientsProducts(
   return whmcsPost<GetClientsProductsResponse>("GetClientsProducts", { clientid });
 }
 
+export interface WhmcsInvoiceDetails {
+  invoiceid:     number;
+  userid:        number;
+  total:         string;
+  balance:       string;
+  status:        string;
+  paymentmethod: string;
+  [key: string]: unknown;
+}
+
+interface GetInvoiceResponse extends WhmcsInvoiceDetails {
+  result: "success";
+}
+
+export async function getInvoice(
+  invoiceid: number
+): Promise<WhmcsResult<GetInvoiceResponse>> {
+  return whmcsPost<GetInvoiceResponse>("GetInvoice", { invoiceid });
+}
+
 export async function getInvoices(
   userid: number
 ): Promise<WhmcsResult<GetInvoicesResponse>> {
@@ -223,5 +249,62 @@ export async function createSsoToken(
   return whmcsPost<CreateSsoTokenResponse>("CreateSsoToken", {
     client_id:   clientId,
     destination,
+  });
+}
+
+
+
+
+// ── Paystack payment recording ──────────────────────────────────
+
+export interface AddInvoicePaymentInput {
+  invoiceid: number;
+  transid:   string;
+  gateway:   string;
+  date:      string;
+  amount?:   number;
+  fees?:     number;
+  noemail?:  boolean;
+}
+
+interface AddInvoicePaymentResponse {
+  result: "success";
+  [key: string]: unknown;
+}
+
+export async function addInvoicePayment(
+  input: AddInvoicePaymentInput
+): Promise<WhmcsResult<AddInvoicePaymentResponse>> {
+  return whmcsPost<AddInvoicePaymentResponse>("AddInvoicePayment", {
+    invoiceid: input.invoiceid,
+    transid:   input.transid,
+    gateway:   input.gateway,
+    date:      input.date,
+    ...(input.amount !== undefined ? { amount: input.amount } : {}),
+    ...(input.fees   !== undefined ? { fees:   input.fees }   : {}),
+    noemail: (input.noemail ?? true) ? 1 : 0,
+  });
+}
+
+// ── Order acceptance after verified payment ─────────────────────
+
+export interface AcceptOrderInput {
+  orderid:    number;
+  autosetup?: boolean;
+  sendemail?: boolean;
+}
+
+interface AcceptOrderResponse {
+  result: "success";
+  [key: string]: unknown;
+}
+
+export async function acceptOrder(
+  input: AcceptOrderInput
+): Promise<WhmcsResult<AcceptOrderResponse>> {
+  return whmcsPost<AcceptOrderResponse>("AcceptOrder", {
+    orderid:   input.orderid,
+    autosetup: (input.autosetup ?? false) ? 1 : 0,
+    sendemail: (input.sendemail ?? false) ? 1 : 0,
   });
 }
