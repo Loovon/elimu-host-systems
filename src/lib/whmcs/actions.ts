@@ -1,4 +1,4 @@
-"server only";
+ import "server-only";
 /**
  * Typed WHMCS action wrappers.
  * Each function calls whmcsPost with the correct params and returns a

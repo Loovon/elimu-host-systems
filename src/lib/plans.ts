@@ -1,11 +1,14 @@
+
 /**
  * Hosting plan data for ElimuHost Systems.
  *
- * - priceLabel is intentionally non-specific until pricing is confirmed.
- * - features use general wording with no concrete numbers or specifications.
- * - No "Recommended", "Popular", or "Best value" flags are present.
- * - CTAs link to #contact with a query parameter so the contact form
- *   can pre-select the relevant service.
+ * WHMCS product IDs have been confirmed:
+ * Starter Hosting: 1
+ * Business Hosting: 2
+ * WordPress Hosting: 3
+ *
+ * Prices are retrieved from WHMCS.
+ * Static descriptions and features remain as fallbacks.
  */
 
 export interface Plan {
@@ -18,11 +21,7 @@ export interface Plan {
     label: string;
     href: string;
   };
-  /**
-   * WHMCS product ID for this plan.
-   * Leave undefined until the product is created in WHMCS and its ID is confirmed.
-   * When set and NEXT_PUBLIC_WHMCS_URL is valid, the CTA links to cart.php?a=add&pid=ID.
-   */
+  /** Confirmed WHMCS product ID */
   whmcsProductId?: number;
 }
 
@@ -31,6 +30,7 @@ export const plans: Plan[] = [
     id: "starter",
     name: "Starter Hosting",
     description: "A straightforward starting point for your first website.",
+    whmcsProductId: 1,
     features: [
       "Suitable for a first business website",
       "Connect your own domain",
@@ -49,6 +49,7 @@ export const plans: Plan[] = [
     id: "business",
     name: "Business Hosting",
     description: "More room to grow, for established sites with regular traffic.",
+    whmcsProductId: 2,
     features: [
       "Suited to a growing business website",
       "Greater bandwidth and storage allowance",
@@ -67,6 +68,7 @@ export const plans: Plan[] = [
     id: "wordpress",
     name: "WordPress Hosting",
     description: "Configured for WordPress from the start.",
+    whmcsProductId: 3,
     features: [
       "Optimised server environment for WordPress",
       "Pre-installed WordPress",
