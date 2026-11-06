@@ -1,103 +1,226 @@
+
 "use client";
 
 import { useActionState, useId } from "react";
-import { checkoutAction, type CheckoutState } from "@/app/actions/order";
-import type { WhmcsPaymentMethod } from "@/lib/whmcs/actions";
+import {
+  checkoutAction,
+  type CheckoutState,
+} from "@/app/actions/order";
 
 interface Props {
-  plan:           { pid: number; name: string; price: string };
-  paymentMethods: WhmcsPaymentMethod[];
-  billingCycles:  string[];
+  plan: {
+    pid: number;
+    name: string;
+    price: string;
+  };
+  billingCycles: string[];
 }
 
-const initial: CheckoutState = { errors: [], general: null };
+const initial: CheckoutState = {
+  errors: [],
+  general: null,
+};
 
-export function CheckoutForm({ plan, paymentMethods, billingCycles }: Props) {
-  const [state, action, pending] = useActionState(checkoutAction, initial);
-  const pmId      = useId();
-  const cycleId   = useId();
-  const pmErrId   = `${pmId}-err`;
-  const pmError   = state.errors.find((e) => e.field === "paymentmethod")?.message;
+export function CheckoutForm({
+  plan,
+  billingCycles,
+}: Props) {
+  const [state, action, pending] = useActionState(
+    checkoutAction,
+    initial
+  );
+
+  const cycleId = useId();
 
   return (
     <form action={action} noValidate>
-      {/* Hidden — server re-validates these; client values are only for UX */}
-      <input type="hidden" name="pid" value={plan.pid} />
+      {/* Hidden values are revalidated by the server */}
+      <input
+        type="hidden"
+        name="pid"
+        value={plan.pid}
+      />
 
       {state.general && (
-        <div role="alert" style={{ marginBottom: "1.25rem", padding: "0.875rem 1rem", borderRadius: "var(--radius-sm)", border: "1px solid #C0392B", backgroundColor: "rgba(192,57,43,0.06)", fontSize: "var(--text-sm)", color: "#C0392B" }}>
+        <div
+          role="alert"
+          style={{
+            marginBottom: "1.25rem",
+            padding: "0.875rem 1rem",
+            borderRadius: "var(--radius-sm)",
+            border: "1px solid #C0392B",
+            backgroundColor: "rgba(192,57,43,0.06)",
+            fontSize: "var(--text-sm)",
+            color: "#C0392B",
+          }}
+        >
           {state.general}
         </div>
       )}
 
       {/* Order summary */}
-      <div className="card" style={{ marginBottom: "1.5rem" }}>
-        <p style={{ fontFamily: "var(--font-display)", fontWeight: 600, marginBottom: "0.25rem" }}>
+      <div
+        className="card"
+        style={{ marginBottom: "1.5rem" }}
+      >
+        <p
+          style={{
+            fontFamily: "var(--font-display)",
+            fontWeight: 600,
+            marginBottom: "0.25rem",
+          }}
+        >
           {plan.name}
         </p>
-        <p style={{ fontSize: "var(--text-sm)", color: "var(--color-muted)", marginBottom: 0 }}>
+
+        <p
+          style={{
+            fontSize: "var(--text-sm)",
+            color: "var(--color-muted)",
+            marginBottom: 0,
+          }}
+        >
           {plan.price}
         </p>
       </div>
 
-      <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+      <div
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          gap: "1rem",
+        }}
+      >
         {/* Billing cycle */}
         {billingCycles.length > 1 && (
           <div>
-            <label htmlFor={cycleId} className="form-label">
-              Billing cycle <span className="required-mark" aria-hidden="true">*</span>
+            <label
+              htmlFor={cycleId}
+              className="form-label"
+            >
+              Billing cycle{" "}
+              <span
+                className="required-mark"
+                aria-hidden="true"
+              >
+                *
+              </span>
             </label>
-            <select id={cycleId} name="billingcycle" className="form-select" defaultValue="monthly">
-              {billingCycles.map((c) => (
-                <option key={c} value={c}>{c.charAt(0).toUpperCase() + c.slice(1)}</option>
+
+            <select
+              id={cycleId}
+              name="billingcycle"
+              className="form-select"
+              defaultValue={
+                billingCycles.includes("monthly")
+                  ? "monthly"
+                  : billingCycles[0]
+              }
+            >
+              {billingCycles.map((cycle) => (
+                <option key={cycle} value={cycle}>
+                  {cycle.charAt(0).toUpperCase() +
+                    cycle.slice(1)}
+                </option>
               ))}
             </select>
           </div>
         )}
+
         {billingCycles.length <= 1 && (
-          <input type="hidden" name="billingcycle" value={billingCycles[0] ?? "monthly"} />
+          <input
+            type="hidden"
+            name="billingcycle"
+            value={billingCycles[0] ?? "monthly"}
+          />
         )}
 
-        {/* Payment method */}
-        <div>
-          <label htmlFor={pmId} className="form-label">
-            Payment method <span className="required-mark" aria-hidden="true">*</span>
-          </label>
-          {paymentMethods.length > 0 ? (
-            <select
-              id={pmId} name="paymentmethod"
-              className="form-select"
-              aria-invalid={pmError ? "true" : undefined}
-              aria-describedby={pmError ? pmErrId : undefined}
-            >
-              <option value="">Select payment method</option>
-              {paymentMethods.map((m) => (
-                <option key={m.module} value={m.module}>{m.displayname}</option>
-              ))}
-            </select>
-          ) : (
-            <>
-              <input
-                id={pmId} name="paymentmethod" type="text"
-                className="form-input"
-                placeholder="e.g. bank_transfer"
-                aria-invalid={pmError ? "true" : undefined}
-                aria-describedby={pmError ? pmErrId : undefined}
-              />
-              <p style={{ fontSize: "var(--text-xs)", color: "var(--color-muted)", marginTop: "0.25rem" }}>
-                Payment methods could not be loaded. Please enter the method name as provided by support.
-              </p>
-            </>
-          )}
-          {pmError && <p id={pmErrId} className="form-error">{pmError}</p>}
+        {/* Paystack payment information */}
+        <div
+          className="card"
+          style={{
+            padding: "1rem",
+            border: "1px solid var(--color-border)",
+          }}
+        >
+          <p
+            style={{
+              fontFamily: "var(--font-display)",
+              fontWeight: 600,
+              marginBottom: "0.5rem",
+            }}
+          >
+            Secure payment with Paystack
+          </p>
+
+          <p
+            style={{
+              fontSize: "var(--text-sm)",
+              color: "var(--color-muted)",
+              marginBottom: "0.75rem",
+            }}
+          >
+            Complete your payment securely using the
+            available payment options.
+          </p>
+
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              gap: "0.5rem",
+              marginBottom: "0.75rem",
+            }}
+          >
+            <span className="badge">
+              M-PESA
+            </span>
+
+            <span className="badge">
+              Debit cards
+            </span>
+
+            <span className="badge">
+              Credit cards
+            </span>
+          </div>
+
+          <p
+            style={{
+              fontSize: "var(--text-xs)",
+              color: "var(--color-muted)",
+              marginBottom: 0,
+            }}
+          >
+            M-PESA is available for supported KES
+            payments. Card availability depends on
+            your account currency and Paystack settings.
+            You will be redirected to Paystack's secure
+            checkout to complete payment.
+          </p>
         </div>
 
-        <p style={{ fontSize: "var(--text-sm)", color: "var(--color-muted)", marginBottom: 0 }}>
-          Placing this order creates a WHMCS invoice. You will be directed to the secure customer portal to complete payment. No payment is taken on this page.
+        <p
+          style={{
+            fontSize: "var(--text-sm)",
+            color: "var(--color-muted)",
+            marginBottom: 0,
+          }}
+        >
+          Your hosting order and invoice will be created
+          before payment. Your service will only proceed
+          after payment has been successfully verified.
         </p>
 
-        <button type="submit" className="btn btn-primary" disabled={pending} aria-disabled={pending}>
-          {pending ? "Placing order…" : "Place order"}
+        <button
+          type="submit"
+          className="btn btn-primary"
+          disabled={pending}
+          aria-disabled={pending}
+        >
+          {pending
+            ? "Preparing secure payment..."
+            : "Continue to secure payment"}
         </button>
       </div>
     </form>

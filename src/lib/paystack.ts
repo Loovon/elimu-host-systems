@@ -23,26 +23,66 @@ interface InitializePaystackInput {
   };
 }
 
+export interface PaystackVerifiedTransaction {
+  id: number;
+  status: string;
+  reference: string;
+  amount: number;
+  currency: string;
+  paid_at: string | null;
+  channel: string;
+  metadata?: {
+    invoiceId?: number;
+    orderId?: number;
+    clientId?: number;
+    [key: string]: unknown;
+  } | string;
+}
+
+interface PaystackVerifyResponse {
+  status: boolean;
+  message: string;
+  data?: PaystackVerifiedTransaction;
+}
+
+function getPaystackSecret(): string {
+  const secret = process.env.PAYSTACK_SECRET_KEY;
+
+  if (!secret) {
+    throw new Error("Paystack secret key is not configured.");
+  }
+
+  return secret;
+}
+
 export async function initializePaystackTransaction(
   input: InitializePaystackInput
 ): Promise<{
   authorizationUrl: string;
   reference: string;
 }> {
-  const secretKey = process.env.PAYSTACK_SECRET_KEY;
+  const secretKey = getPaystackSecret();
   const appBaseUrl = process.env.APP_BASE_URL;
-
-  if (!secretKey) {
-    throw new Error("Paystack secret key is not configured.");
-  }
 
   if (!appBaseUrl) {
     throw new Error("Application base URL is not configured.");
   }
 
-  if (!Number.isSafeInteger(input.amount) || input.amount <= 0) {
-    throw new Error("Invalid payment amount.");
+  if (
+    !Number.isSafeInteger(input.amount) ||
+    input.amount <= 0
+  ) {
+    throw new Error("Invalid Paystack payment amount.");
   }
+
+  if (!/^[a-zA-Z0-9.= -]+$/.test(input.reference)) {
+    throw new Error("Invalid Paystack transaction reference.");
+  }
+
+  const channels =
+    input.currency === "KES"
+      ? ["card", "mobile_money"]
+      : ["card"];
 
   const response = await fetch(
     "https://api.paystack.co/transaction/initialize",
@@ -57,7 +97,9 @@ export async function initializePaystackTransaction(
         amount: input.amount,
         currency: input.currency,
         reference: input.reference,
-        callback_url: `${appBaseUrl.replace(/\/$/, "")}/api/paystack/callback`,
+        callback_url:
+          `${appBaseUrl.replace(/\/$/, "")}/api/paystack/callback`,
+        channels,
         metadata: input.metadata,
       }),
       cache: "no-store",
@@ -83,4 +125,41 @@ export async function initializePaystackTransaction(
     authorizationUrl: result.data.authorization_url,
     reference: result.data.reference,
   };
+}
+
+export async function verifyPaystackTransaction(
+  reference: string
+): Promise<PaystackVerifiedTransaction> {
+  const secretKey = getPaystackSecret();
+
+  if (!reference || reference.length > 100) {
+    throw new Error("Invalid Paystack transaction reference.");
+  }
+
+  const response = await fetch(
+    `https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`,
+    {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${secretKey}`,
+      },
+      cache: "no-store",
+      signal: AbortSignal.timeout(20000),
+    }
+  );
+
+  const result =
+    (await response.json()) as PaystackVerifyResponse;
+
+  if (
+    !response.ok ||
+    !result.status ||
+    !result.data
+  ) {
+    throw new Error(
+      result.message || "Unable to verify Paystack transaction."
+    );
+  }
+
+  return result.data;
 }

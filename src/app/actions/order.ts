@@ -1,51 +1,232 @@
+
 "use server";
 
-import { redirect }         from "next/navigation";
-import { addOrder }         from "@/lib/whmcs/actions";
-import { getSession }       from "@/lib/whmcs/session";
-import { validateCheckout } from "@/lib/whmcs/validate";
-import type { FieldError }  from "@/lib/whmcs/validate";
+import { randomUUID } from "node:crypto";
+import { redirect } from "next/navigation";
+
+import {
+  addOrder,
+  getInvoice,
+  getClientsDetails,
+} from "@/lib/whmcs/actions";
+
+import { getSession } from "@/lib/whmcs/session";
+import { getLivePlans } from "@/lib/whmcs/catalogue";
+
+import { initializePaystackTransaction } from "@/lib/paystack";
+
+import type { FieldError } from "@/lib/whmcs/validate";
 
 export interface CheckoutState {
-  errors:  FieldError[];
+  errors: FieldError[];
   general: string | null;
+}
+
+const INTERNAL_WHMCS_GATEWAY = "banktransfer";
+
+/**
+ * Convert a WHMCS invoice balance into Paystack's
+ * smallest currency unit (KES/USD cents).
+ */
+function toPaystackSubunit(balance: string): number {
+  const normalized = balance.trim();
+
+  if (!/^\d+(\.\d{1,2})?$/.test(normalized)) {
+    throw new Error("Invalid invoice balance.");
+  }
+
+  const [whole, fraction = ""] = normalized.split(".");
+
+  const amount =
+    Number(whole) * 100 +
+    Number(fraction.padEnd(2, "0"));
+
+  if (!Number.isSafeInteger(amount) || amount <= 0) {
+    throw new Error("Invoice balance must be greater than zero.");
+  }
+
+  return amount;
 }
 
 export async function checkoutAction(
   _prev: CheckoutState,
   formData: FormData
 ): Promise<CheckoutState> {
-  // Auth guard — client ID comes from the session only, never from input
+  // 1. Authenticate the customer.
   const session = await getSession();
+
   if (!session) {
     redirect("/login?next=/checkout");
   }
 
-  const paymentmethod = String(formData.get("paymentmethod") ?? "");
-  const pidRaw        = String(formData.get("pid")           ?? "");
-  const billingcycle  = String(formData.get("billingcycle")  ?? "monthly");
+  // 2. Validate the submitted product.
+  const pid = Number(formData.get("pid"));
 
-  // Validate payment method input
-  const errors = validateCheckout({ paymentmethod });
-  if (errors.length > 0) return { errors, general: null };
+  const billingcycle = String(
+    formData.get("billingcycle") ?? "monthly"
+  );
 
-  // Parse and validate product ID — must be a positive integer
-  const pid = parseInt(pidRaw, 10);
-  if (!pid || pid <= 0 || !Number.isFinite(pid)) {
-    return { errors: [], general: "Invalid product selection. Please return to the hosting page." };
+  if (!Number.isSafeInteger(pid) || pid <= 0) {
+    return {
+      errors: [],
+      general: "Invalid product selection. Please return to the hosting page.",
+    };
   }
 
-  const result = await addOrder({
-    clientid:      session.clientId,
-    paymentmethod,
-    pids:          [pid],
+  // 3. Confirm that the product is currently available.
+  const plans = await getLivePlans();
+
+  const plan = plans.find(
+    (item) =>
+      item.whmcsProductId === pid &&
+      item.whmcsLive
+  );
+
+  if (!plan) {
+    return {
+      errors: [],
+      general: "This hosting package is currently unavailable. Please refresh and try again.",
+    };
+  }
+
+  if (!plan.billingCycles.includes(billingcycle)) {
+    return {
+      errors: [],
+      general: "The selected billing period is not available for this package.",
+    };
+  }
+
+  // 4. Create the WHMCS order and invoice.
+  // Bank Transfer is currently an internal WHMCS placeholder,
+  // not the payment method presented to the customer.
+  const orderResult = await addOrder({
+    clientid: session.clientId,
+    paymentmethod: INTERNAL_WHMCS_GATEWAY,
+    pids: [pid],
     billingcycle,
   });
 
-  if (!result.success) {
-    return { errors: [], general: result.userMessage };
+  if (!orderResult.success) {
+    return {
+      errors: [],
+      general: orderResult.userMessage,
+    };
   }
 
-  // Success — redirect to confirmation with order/invoice numbers only
-  redirect(`/checkout/confirmed?order=${result.data.orderid}&invoice=${result.data.invoiceid}`);
+  const orderId = Number(orderResult.data.orderid);
+  const invoiceId = Number(orderResult.data.invoiceid);
+
+  if (
+    !Number.isSafeInteger(orderId) ||
+    orderId <= 0 ||
+    !Number.isSafeInteger(invoiceId) ||
+    invoiceId <= 0
+  ) {
+    return {
+      errors: [],
+      general: "WHMCS did not return a valid order and invoice reference. Please contact support.",
+    };
+  }
+
+  // 5. Retrieve and validate the invoice.
+  const invoiceResult = await getInvoice(invoiceId);
+
+  if (!invoiceResult.success) {
+    return {
+      errors: [],
+      general: `Order #${orderId} was created, but its invoice could not be retrieved. Please contact support.`,
+    };
+  }
+
+  const invoice = invoiceResult.data;
+
+  if (
+    Number(invoice.userid) !== session.clientId ||
+    Number(invoice.invoiceid) !== invoiceId
+  ) {
+    return {
+      errors: [],
+      general: "Invoice ownership verification failed. Please contact support.",
+    };
+  }
+
+  if (
+    invoice.status !== "Unpaid" &&
+    invoice.status !== "Overdue"
+  ) {
+    return {
+      errors: [],
+      general: "This invoice is not awaiting payment. Please contact support.",
+    };
+  }
+
+  let amount: number;
+
+  try {
+    amount = toPaystackSubunit(invoice.balance);
+  } catch {
+    return {
+      errors: [],
+      general: "The invoice balance could not be validated. Please contact support.",
+    };
+  }
+
+  // 6. Retrieve the customer's verified WHMCS account details.
+  const clientResult = await getClientsDetails(session.clientId);
+
+  if (!clientResult.success) {
+    return {
+      errors: [],
+      general: "Your account billing details could not be retrieved. Please contact support.",
+    };
+  }
+
+  const client = clientResult.data.client;
+  const currency = client.currency_code;
+
+  if (
+    !client.email ||
+    (currency !== "KES" && currency !== "USD")
+  ) {
+    return {
+      errors: [],
+      general: "Your account email or billing currency is not supported for online payment. Please contact support.",
+    };
+  }
+
+  // 7. Initialize a unique Paystack transaction.
+  const reference = `EH-${invoiceId}-${randomUUID()}`;
+
+  let authorizationUrl: string;
+
+  try {
+    const payment = await initializePaystackTransaction({
+      email: client.email,
+      amount,
+      currency,
+      reference,
+      metadata: {
+        invoiceId,
+        orderId,
+        clientId: session.clientId,
+      },
+    });
+
+    authorizationUrl = payment.authorizationUrl;
+  } catch (error) {
+    console.error("Paystack initialization failed:", {
+      orderId,
+      invoiceId,
+      reference,
+      error,
+    });
+
+    return {
+      errors: [],
+      general: `Your order #${orderId} and invoice #${invoiceId} were created, but payment could not be initialized. Please contact support with these references.`,
+    };
+  }
+
+  // 8. Redirect the customer to Paystack-hosted checkout.
+  redirect(authorizationUrl);
 }

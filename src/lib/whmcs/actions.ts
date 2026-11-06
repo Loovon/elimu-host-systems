@@ -206,12 +206,17 @@ export async function getClientsProducts(
   return whmcsPost<GetClientsProductsResponse>("GetClientsProducts", { clientid });
 }
 
+
+// --------------------------------------------------------------------------
+// Single invoice lookup (user-specific — never cached)
+// --------------------------------------------------------------------------
+
 export interface WhmcsInvoiceDetails {
-  invoiceid:     number;
-  userid:        number;
-  total:         string;
-  balance:       string;
-  status:        string;
+  invoiceid: number;
+  userid: number;
+  total: string;
+  balance: string;
+  status: string;
   paymentmethod: string;
   [key: string]: unknown;
 }
@@ -223,8 +228,11 @@ interface GetInvoiceResponse extends WhmcsInvoiceDetails {
 export async function getInvoice(
   invoiceid: number
 ): Promise<WhmcsResult<GetInvoiceResponse>> {
-  return whmcsPost<GetInvoiceResponse>("GetInvoice", { invoiceid });
+  return whmcsPost<GetInvoiceResponse>("GetInvoice", {
+    invoiceid,
+  });
 }
+
 
 export async function getInvoices(
   userid: number
