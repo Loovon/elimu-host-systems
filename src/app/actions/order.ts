@@ -8,6 +8,7 @@ import {
   addOrder,
   getInvoice,
   getClientsDetails,
+  createPaystackPayment,
 } from "@/lib/whmcs/actions";
 
 import { getSession } from "@/lib/whmcs/session";
@@ -211,6 +212,34 @@ export async function checkoutAction(
         clientId: session.clientId,
       },
     });
+
+
+    if (payment.reference !== reference) {
+      throw new Error("Paystack returned an unexpected payment reference.");
+    }
+
+    const ledgerResult = await createPaystackPayment({
+      reference: payment.reference,
+      invoice_id: invoiceId,
+      order_id: orderId,
+      client_id: session.clientId,
+      amount_subunit: amount,
+      currency,
+      authorization_url: payment.authorizationUrl,
+    });
+
+
+    if (!ledgerResult.success || !ledgerResult.data.created) {
+      console.error(
+        "[Checkout] Payment initialized but ledger recording failed."
+      );
+
+      return {
+        errors: [],
+        general:
+          "We couldn't safely prepare your payment. Please contact support before trying again.",
+      };
+    }
 
     authorizationUrl = payment.authorizationUrl;
   } catch (error) {

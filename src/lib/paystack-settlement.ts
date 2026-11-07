@@ -1,0 +1,648 @@
+
+import "server-only";
+
+import {
+  acceptOrder,
+  addInvoicePayment,
+  claimPaystackPayment,
+  completePaystackPayment,
+  getClientsDetails,
+  getInvoice,
+  getPaystackPayment,
+  getTransactions,
+  getOrders,
+  type WhmcsOrder,
+  markPaystackPaymentForReconciliation,
+  type PaystackPaymentRecord,
+  type WhmcsTransaction,
+} from "@/lib/whmcs/actions";
+
+import { verifyPaystackTransaction } from "@/lib/paystack";
+
+export type PaystackSettlementResult =
+  | {
+    success: true;
+    status: "succeeded" | "already_succeeded";
+    reference: string;
+  }
+  | {
+    success: false;
+    status:
+    | "processing"
+    | "reconciliation_required"
+    | "reconciliation_flag_failed"
+    | "rejected";
+    reference: string;
+    message: string;
+  };
+
+function amountInSubunits(value: unknown): number {
+  const amount = Number(
+    String(value ?? "").replace(/,/g, "")
+  );
+
+  if (!Number.isFinite(amount)) return -1;
+
+  return Math.round(amount * 100);
+}
+
+function paymentAmountInSubunits(
+  value: unknown
+): number {
+  const amount = Number(value);
+
+  return Number.isSafeInteger(amount) && amount > 0
+    ? amount
+    : -1;
+}
+
+function normalizeTransactions(value: unknown): WhmcsTransaction[] {
+  if (!value || typeof value !== "object") return [];
+
+  const transaction = (
+    value as { transaction?: unknown }
+  ).transaction;
+
+  if (Array.isArray(transaction)) {
+    return transaction.filter(
+      (item): item is WhmcsTransaction =>
+        !!item && typeof item === "object"
+    );
+  }
+
+  if (transaction && typeof transaction === "object") {
+    return [transaction as WhmcsTransaction];
+  }
+
+  return [];
+}
+
+function normalizeOrders(value: unknown): WhmcsOrder[] {
+  if (!value || typeof value !== "object") return [];
+
+  const order = (
+    value as { order?: unknown }
+  ).order;
+
+  if (Array.isArray(order)) {
+    return order.filter(
+      (item): item is WhmcsOrder =>
+        !!item && typeof item === "object"
+    );
+  }
+
+  if (order && typeof order === "object") {
+    return [order as WhmcsOrder];
+  }
+
+  return [];
+}
+
+function parsePaystackMetadata(
+  value: unknown
+): Record<string, unknown> | null {
+  if (typeof value === "string") {
+    try {
+      const parsed: unknown = JSON.parse(value);
+
+      if (parsed && typeof parsed === "object") {
+        return parsed as Record<string, unknown>;
+      }
+    } catch {
+      return null;
+    }
+
+    return null;
+  }
+
+  if (value && typeof value === "object") {
+    return value as Record<string, unknown>;
+  }
+
+  return null;
+}
+
+function transactionMatches(
+  transaction: WhmcsTransaction,
+  payment: PaystackPaymentRecord,
+  transactionId: string
+): boolean {
+  return (
+    String(transaction.transid) === transactionId &&
+    Number(transaction.invoiceid) === Number(payment.invoice_id) &&
+    Number(transaction.userid) === Number(payment.client_id) &&
+    amountInSubunits(transaction.amountin) ===
+    paymentAmountInSubunits(payment.amount_subunit)
+  );
+}
+
+async function findRecordedTransaction(
+  transactionId: string,
+  payment: PaystackPaymentRecord
+): Promise<
+  | { success: true; transaction: WhmcsTransaction | null }
+  | { success: false }
+> {
+  const result = await getTransactions({
+    transid: transactionId,
+  });
+
+  if (!result.success) {
+    return { success: false };
+  }
+
+  const transactions = normalizeTransactions(
+    result.data.transactions
+  );
+
+  const matching = transactions.filter(
+    (transaction) =>
+      String(transaction.transid) === transactionId
+  );
+
+  if (matching.length > 1) {
+    return { success: false };
+  }
+
+  if (matching.length === 0) {
+    return {
+      success: true,
+      transaction: null,
+    };
+  }
+
+  if (
+    !transactionMatches(
+      matching[0],
+      payment,
+      transactionId
+    )
+  ) {
+    return { success: false };
+  }
+
+  return {
+    success: true,
+    transaction: matching[0],
+  };
+}
+
+async function flagForReconciliation(
+  reference: string,
+  reason: string
+): Promise<PaystackSettlementResult> {
+  const result = await markPaystackPaymentForReconciliation({
+    reference,
+    error: reason.slice(0, 500),
+  });
+
+  if (!result.success) {
+    console.error(
+      "[Paystack settlement] Could not flag payment for reconciliation:",
+      reference
+    );
+
+    return {
+      success: false,
+      status: "reconciliation_flag_failed",
+      reference,
+      message: "Payment requires manual reconciliation.",
+    };
+  }
+
+  return {
+    success: false,
+    status: "reconciliation_required",
+    reference,
+    message: "Payment requires reconciliation before it can be completed.",
+  };
+}
+
+function paymentMetadataMatches(
+  metadata: unknown,
+  payment: PaystackPaymentRecord
+): boolean {
+  const parsed = parsePaystackMetadata(metadata);
+
+  if (!parsed) return false;
+
+  return (
+    Number(parsed.invoiceId) === payment.invoice_id &&
+    Number(parsed.orderId) === payment.order_id &&
+    Number(parsed.clientId) === payment.client_id
+  );
+}
+
+export async function settlePaystackPayment(
+  reference: string
+): Promise<PaystackSettlementResult> {
+  if (
+    !reference ||
+    !/^[A-Za-z0-9._=-]{1,100}$/.test(reference)
+  ) {
+    return {
+      success: false,
+      status: "rejected",
+      reference: "",
+      message: "Invalid payment reference.",
+    };
+  }
+
+  // 1. Retrieve the original payment record.
+  const ledgerResult = await getPaystackPayment(reference);
+
+  if (!ledgerResult.success) {
+    return {
+      success: false,
+      status: "rejected",
+      reference,
+      message: "Payment record could not be found.",
+    };
+  }
+
+  const payment = ledgerResult.data;
+
+  // 2. Verify directly with Paystack. Never trust callback parameters.
+  let transaction;
+
+  try {
+    transaction = await verifyPaystackTransaction(reference);
+  } catch (error) {
+    console.error(
+      "[Paystack settlement] Verification failed:",
+      error instanceof Error ? error.message : "Unknown error"
+    );
+
+    return {
+      success: false,
+      status: "rejected",
+      reference,
+      message: "Payment verification is temporarily unavailable.",
+    };
+  }
+
+  if (
+    transaction.status !== "success" ||
+    transaction.reference !== reference
+  ) {
+    return {
+      success: false,
+      status: "rejected",
+      reference,
+      message: "Paystack has not confirmed this payment.",
+    };
+  }
+
+  const transactionId = String(transaction.id);
+
+  if (!/^[0-9]{1,64}$/.test(transactionId)) {
+    return flagForReconciliation(
+      reference,
+      "Paystack returned an invalid transaction ID."
+    );
+  }
+
+  // 3. Validate the transaction against the original ledger.
+    if (
+    !Number.isSafeInteger(transaction.amount) ||
+    transaction.amount !==
+      paymentAmountInSubunits(payment.amount_subunit) ||
+    transaction.currency.toUpperCase() !==
+      String(payment.currency).toUpperCase() ||
+    !paymentMetadataMatches(transaction.metadata, payment)
+  ) {
+  }
+
+  if (payment.status === "succeeded") {
+    if (payment.paystack_transaction_id === transactionId) {
+      return {
+        success: true,
+        status: "already_succeeded",
+        reference,
+      };
+    }
+
+    return {
+      success: false,
+      status: "rejected",
+      reference,
+      message: "This payment reference is already associated with another transaction.",
+    };
+  }
+
+  if (payment.status === "reconciliation_required") {
+    return {
+      success: false,
+      status: "reconciliation_required",
+      reference,
+      message: "This payment is awaiting manual reconciliation.",
+    };
+  }
+
+  if (
+    payment.status !== "initialized" &&
+    payment.status !== "processing"
+  ) {
+    return {
+      success: false,
+      status: "rejected",
+      reference,
+      message: "Payment is not in a settleable state.",
+    };
+  }
+
+  // 4. Claim initialized payments atomically.
+  let claimedHere = false;
+
+  if (payment.status === "initialized") {
+    const claim = await claimPaystackPayment(reference);
+
+    if (!claim.success) {
+      return {
+        success: false,
+        status: "processing",
+        reference,
+        message: "Payment processing could not be claimed.",
+      };
+    }
+
+    if (claim.data.claimed) {
+      claimedHere = true;
+    } else {
+      const refreshed = await getPaystackPayment(reference);
+
+      if (
+        refreshed.success &&
+        refreshed.data.status === "succeeded" &&
+        refreshed.data.paystack_transaction_id === transactionId
+      ) {
+        return {
+          success: true,
+          status: "already_succeeded",
+          reference,
+        };
+      }
+
+      if (
+        !refreshed.success ||
+        refreshed.data.status !== "processing"
+      ) {
+        return {
+          success: false,
+          status: "processing",
+          reference,
+          message: "Another payment process is handling this reference.",
+        };
+      }
+    }
+  }
+
+  // 5. Verify WHMCS client ownership and currency.
+  const clientResult = await getClientsDetails(payment.client_id);
+
+  if (!clientResult.success) {
+    return flagForReconciliation(
+      reference,
+      "Unable to retrieve the WHMCS client."
+    );
+  }
+
+  const client = clientResult.data.client;
+
+  if (
+    Number(client.id) !== payment.client_id ||
+    client.currency_code.toUpperCase() !== payment.currency
+  ) {
+    return flagForReconciliation(
+      reference,
+      "WHMCS client identity or currency does not match the payment ledger."
+    );
+  }
+
+  // 6. Verify invoice ownership and identity.
+  const invoiceResult = await getInvoice(payment.invoice_id);
+
+  if (!invoiceResult.success) {
+    return flagForReconciliation(
+      reference,
+      "Unable to retrieve the WHMCS invoice."
+    );
+  }
+
+  const invoice = invoiceResult.data;
+
+  if (
+    Number(invoice.invoiceid) !== payment.invoice_id ||
+    Number(invoice.userid) !== payment.client_id
+  ) {
+    return flagForReconciliation(
+      reference,
+      "WHMCS invoice ownership does not match the payment ledger."
+    );
+  }
+
+  // 7. Look for an existing WHMCS transaction before recording payment.
+  const existing = await findRecordedTransaction(
+    transactionId,
+    payment
+  );
+
+  if (!existing.success) {
+    return flagForReconciliation(
+      reference,
+      "Could not safely establish whether WHMCS already recorded this transaction."
+    );
+  }
+
+  if (!existing.transaction) {
+    // A payment already being processed by another request must not
+    // trigger a second AddInvoicePayment call.
+    if (!claimedHere) {
+      return {
+        success: false,
+        status: "processing",
+        reference,
+        message: "Payment is already being processed. No duplicate payment was submitted.",
+      };
+    }
+
+    const expectedAmount = payment.amount_subunit;
+    const invoiceBalance = amountInSubunits(invoice.balance);
+    const invoiceStatus = invoice.status.toLowerCase();
+
+    if (
+      invoiceBalance !== expectedAmount ||
+      !["unpaid", "overdue"].includes(invoiceStatus)
+    ) {
+      return flagForReconciliation(
+        reference,
+        "Invoice balance or status does not match the expected payment."
+      );
+    }
+
+    const paidAt = transaction.paid_at
+      ? new Date(transaction.paid_at)
+      : new Date();
+
+    if (Number.isNaN(paidAt.getTime())) {
+      return flagForReconciliation(
+        reference,
+        "Paystack returned an invalid payment date."
+      );
+    }
+
+    const whmcsDate = paidAt
+      .toISOString()
+      .slice(0, 19)
+      .replace("T", " ");
+
+    // 8. Record the payment in WHMCS.
+    const recorded = await addInvoicePayment({
+      invoiceid: payment.invoice_id,
+      transid: transactionId,
+      gateway: "banktransfer",
+      date: whmcsDate,
+      amount: Number(
+        (payment.amount_subunit / 100).toFixed(2)
+      ),
+      noemail: true,
+    });
+
+    if (!recorded.success) {
+      // The API may have recorded the payment even if the response failed.
+      // Search again before deciding what happened.
+      const recovery = await findRecordedTransaction(
+        transactionId,
+        payment
+      );
+
+      if (
+        !recovery.success ||
+        !recovery.transaction
+      ) {
+        return flagForReconciliation(
+          reference,
+          "WHMCS payment recording returned an ambiguous result."
+        );
+      }
+    }
+  }
+
+  // 9. Confirm the transaction is actually present in WHMCS.
+  const confirmation = await findRecordedTransaction(
+    transactionId,
+    payment
+  );
+
+  if (
+    !confirmation.success ||
+    !confirmation.transaction
+  ) {
+    return flagForReconciliation(
+      reference,
+      "WHMCS did not confirm the expected invoice transaction."
+    );
+  }
+
+    // 10. Inspect the WHMCS order before accepting it.
+  const orderResult = await getOrders(payment.order_id);
+
+  if (!orderResult.success) {
+    return flagForReconciliation(
+      reference,
+      "Unable to retrieve the WHMCS order before acceptance."
+    );
+  }
+
+  const orders = normalizeOrders(orderResult.data.orders);
+
+  const matchingOrders = orders.filter(
+    (order) => Number(order.id) === payment.order_id
+  );
+
+  if (
+    matchingOrders.length !== 1 ||
+    Number(matchingOrders[0].userid) !== payment.client_id
+  ) {
+    return flagForReconciliation(
+      reference,
+      "WHMCS order identity or ownership does not match the payment ledger."
+    );
+  }
+
+  let orderStatus = matchingOrders[0].status.toLowerCase();
+
+  if (orderStatus === "pending") {
+    const accepted = await acceptOrder({
+      orderid: payment.order_id,
+      autosetup: false,
+      sendemail: false,
+    });
+
+    // Even if AcceptOrder reports failure, check the actual order
+    // state before deciding whether acceptance succeeded.
+    const refreshedOrderResult = await getOrders(payment.order_id);
+
+    if (!refreshedOrderResult.success) {
+      return flagForReconciliation(
+        reference,
+        "Unable to verify the order status after acceptance."
+      );
+    }
+
+    const refreshedOrders = normalizeOrders(
+      refreshedOrderResult.data.orders
+    );
+
+    const refreshedMatching = refreshedOrders.filter(
+      (order) => Number(order.id) === payment.order_id
+    );
+
+    if (
+      refreshedMatching.length !== 1 ||
+      Number(refreshedMatching[0].userid) !== payment.client_id
+    ) {
+      return flagForReconciliation(
+        reference,
+        "WHMCS order could not be verified after acceptance."
+      );
+    }
+
+    orderStatus = refreshedMatching[0].status.toLowerCase();
+
+    if (!accepted.success && orderStatus !== "active") {
+      return flagForReconciliation(
+        reference,
+        "WHMCS order acceptance failed or returned an ambiguous result."
+      );
+    }
+  }
+
+  if (orderStatus !== "active") {
+    return flagForReconciliation(
+      reference,
+      `Unexpected WHMCS order status: ${orderStatus}.`
+    );
+  }
+
+  // 11. Mark the ledger successful only after WHMCS confirms payment
+  // and accepts the order.
+  const completed = await completePaystackPayment({
+    reference,
+    transactionId,
+    paystackStatus: "success",
+  });
+
+  if (!completed.success) {
+    return flagForReconciliation(
+      reference,
+      "WHMCS accepted the order, but the payment ledger could not be completed."
+    );
+  }
+
+  return {
+    success: true,
+    status: "succeeded",
+    reference,
+  };
+}

@@ -74,6 +74,78 @@ function mapError(action: string, raw: string | undefined): string {
   return "Something went wrong. Please try again or contact support.";
 }
 
+export type BridgeResult<T> =
+  | { success: true; data: T }
+  | { success: false; userMessage: string; code?: string };
+
+export async function bridgePost<T>(
+  action: string,
+  params: Record<string, string | number>
+): Promise<BridgeResult<T>> {
+  const config = getBridgeConfig();
+
+  if (!config) {
+    console.error(`[Bridge] ${action}: bridge configuration missing`);
+
+    return {
+      success: false,
+      userMessage: "Our services are temporarily unavailable. Please try again later.",
+    };
+  }
+
+  let response: Response;
+
+  try {
+    response = await fetch(config.url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${config.token}`,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({ action, params }),
+      signal: AbortSignal.timeout(30_000),
+      cache: "no-store",
+    });
+  } catch (err: unknown) {
+    console.error(
+      `[Bridge] ${action}: network error — ${
+        err instanceof Error ? err.message : "unknown error"
+      }`
+    );
+    return {
+      success: false,
+      userMessage: "Could not reach our services. Please try again shortly.",
+    };
+  }
+
+  let body: BridgeResponse<T>;
+
+  try {
+    body = (await response.json()) as BridgeResponse<T>;
+  } catch {
+    console.error(`[Bridge] ${action}: invalid response, HTTP ${response.status}`);
+    return {
+      success: false,
+      userMessage: "Our services returned an unexpected response. Please try again.",
+    };
+  }
+
+  if (!response.ok || !body.success || body.data === undefined) {
+    console.error(
+      `[Bridge] ${action}: request failed, HTTP ${response.status} — ${body.message ?? "(no message)"}`
+    );
+    return {
+      success: false,
+      userMessage:
+        body.message ?? "Our services are temporarily unavailable. Please try again later.",
+      code: body.message,
+    };
+  }
+
+  return { success: true, data: body.data };
+}
+
 export async function whmcsPost<T extends WhmcsEnvelope>(
   action: string,
   params: Record<string, string | number | string[]> = {}

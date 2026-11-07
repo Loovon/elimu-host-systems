@@ -5,7 +5,7 @@
  * narrowly-typed WhmcsResult. No business logic here — just API shape.
  */
 
-import { whmcsPost, type WhmcsResult } from "./client";
+import { bridgePost, whmcsPost, type WhmcsResult } from "./client";
 import { cacheLife, cacheTag } from "next/cache";
 
 // --------------------------------------------------------------------------
@@ -211,6 +211,20 @@ export async function getClientsProducts(
 // Single invoice lookup (user-specific — never cached)
 // --------------------------------------------------------------------------
 
+export interface WhmcsTransaction {
+  id: string;
+  userid: string;
+  gateway: string;
+  date: string;
+  description: string;
+  amountin: string;
+  fees: string;
+  transid: string;
+  invoiceid: string;
+  refundid: string;
+  [key: string]: unknown;
+}
+
 export interface WhmcsInvoiceDetails {
   invoiceid: number;
   userid: number;
@@ -218,6 +232,11 @@ export interface WhmcsInvoiceDetails {
   balance: string;
   status: string;
   paymentmethod: string;
+  transactions?:
+    | ""
+    | {
+        transaction: WhmcsTransaction[] | WhmcsTransaction;
+      };
   [key: string]: unknown;
 }
 
@@ -233,6 +252,46 @@ export async function getInvoice(
   });
 }
 
+interface GetTransactionsResponse {
+  result: "success";
+  totalresults: number;
+  startnumber: number;
+  numreturned: number;
+  transactions:
+    | ""
+    | {
+        transaction: WhmcsTransaction[] | WhmcsTransaction;
+      };
+  [key: string]: unknown;
+}
+
+export interface GetTransactionsInput {
+  transid?: string;
+  invoiceid?: number;
+  clientid?: number;
+}
+
+export async function getTransactions(
+  input: GetTransactionsInput
+): Promise<WhmcsResult<GetTransactionsResponse>> {
+  const params: Record<string, string | number> = {};
+
+  if (input.transid) params.transid = input.transid;
+  if (input.invoiceid !== undefined) params.invoiceid = input.invoiceid;
+  if (input.clientid !== undefined) params.clientid = input.clientid;
+
+  if (Object.keys(params).length === 0) {
+    return {
+      success: false,
+      userMessage: "A transaction search parameter is required.",
+    };
+  }
+
+  return whmcsPost<GetTransactionsResponse>(
+    "GetTransactions",
+    params
+  );
+}
 
 export async function getInvoices(
   userid: number
@@ -294,6 +353,44 @@ export async function addInvoicePayment(
   });
 }
 
+
+// ── Order lookup for safe payment settlement recovery ──────────
+
+export interface WhmcsOrder {
+  id: number;
+  userid: number;
+  status: string;
+  [key: string]: unknown;
+}
+
+interface GetOrdersResponse {
+  result: "success";
+  totalresults?: number;
+  startnumber?: number;
+  numreturned?: number;
+  orders:
+    | ""
+    | {
+        order: WhmcsOrder[] | WhmcsOrder;
+      };
+  [key: string]: unknown;
+}
+
+export async function getOrders(
+  orderId: number
+): Promise<WhmcsResult<GetOrdersResponse>> {
+  if (!Number.isSafeInteger(orderId) || orderId <= 0) {
+    return {
+      success: false,
+      userMessage: "A valid order ID is required.",
+    };
+  }
+
+  return whmcsPost<GetOrdersResponse>("GetOrders", {
+    id: orderId,
+  });
+}
+
 // ── Order acceptance after verified payment ─────────────────────
 
 export interface AcceptOrderInput {
@@ -315,4 +412,182 @@ export async function acceptOrder(
     autosetup: (input.autosetup ?? false) ? 1 : 0,
     sendemail: (input.sendemail ?? false) ? 1 : 0,
   });
+}
+
+// ── Paystack payment initialisation (bridge-backed) ─────────────
+
+export interface CreatePaystackPaymentInput {
+  reference:         string;
+  invoice_id:        number;
+  order_id:          number;
+  client_id:         number;
+  amount_subunit:    number;
+  currency:          "KES" | "USD";
+  authorization_url: string;
+}
+
+interface CreatePaystackPaymentResponse {
+  created:   boolean;
+  reference: string;
+  status:    "initialized";
+}
+
+export async function createPaystackPayment(
+  input: CreatePaystackPaymentInput
+): Promise<WhmcsResult<CreatePaystackPaymentResponse>> {
+  const result = await bridgePost<CreatePaystackPaymentResponse>(
+    "CreatePaystackPayment",
+    {
+      reference:         input.reference,
+      invoice_id:        input.invoice_id,
+      order_id:          input.order_id,
+      client_id:         input.client_id,
+      amount_subunit:    input.amount_subunit,
+      currency:          input.currency,
+      authorization_url: input.authorization_url,
+    }
+  );
+
+  if (!result.success) {
+    return result;
+  }
+
+  return {
+    success: true,
+    data: result.data as CreatePaystackPaymentResponse,
+  };
+}
+
+export interface PaystackPaymentRecord {
+  reference: string;
+  invoice_id: number;
+  order_id: number;
+  client_id: number;
+  amount_subunit: number;
+  currency: "KES" | "USD";
+  status: string;
+  paystack_transaction_id: string | null;
+  paystack_status: string | null;
+  verified_at: string | null;
+  whmcs_recorded_at: string | null;
+}
+
+export async function getPaystackPayment(
+  reference: string
+): Promise<WhmcsResult<PaystackPaymentRecord>> {
+  const result = await bridgePost<PaystackPaymentRecord>(
+    "GetPaystackPayment",
+    { reference }
+  );
+
+  if (!result.success) {
+    return result;
+  }
+
+  return {
+    success: true,
+    data: result.data as PaystackPaymentRecord,
+  };
+}
+export interface ClaimPaystackPaymentResult {
+  claimed: boolean;
+  status: string;
+}
+
+export async function claimPaystackPayment(reference: string) {
+  return bridgePost<ClaimPaystackPaymentResult>(
+    "ClaimPaystackPayment",
+    { reference }
+  );
+}
+export interface PaystackWebhookClaimData {
+  claimed: boolean;
+  duplicate: boolean;
+  status?: string;
+  in_progress?: boolean;
+  claim_token?: string;
+}
+
+export type PaystackWebhookFinalStatus =
+  | "succeeded"
+  | "ignored"
+  | "failed";
+
+export interface PaystackWebhookUpdateData {
+  updated: boolean;
+  status: PaystackWebhookFinalStatus;
+}
+
+export async function claimPaystackWebhookEvent(input: {
+  event_hash: string;
+  event_type: string;
+  reference?: string;
+  transaction_id?: string;
+}){
+  return bridgePost<PaystackWebhookClaimData>(
+    "ClaimPaystackWebhookEvent",
+    {
+      event_hash: input.event_hash,
+      event_type: input.event_type,
+      ...(input.reference ? { reference: input.reference } : {}),
+      ...(input.transaction_id
+        ? { transaction_id: input.transaction_id }
+        : {}),
+    }
+  );
+}
+
+export async function updatePaystackWebhookEvent(input: {
+  event_hash: string;
+  claim_token: string;
+  status: PaystackWebhookFinalStatus;
+  error?: string;
+}){
+  return bridgePost<PaystackWebhookUpdateData>(
+    "UpdatePaystackWebhookEvent",
+    {
+      event_hash: input.event_hash,
+      claim_token: input.claim_token,
+      status: input.status,
+      ...(input.error ? { error: input.error.slice(0, 500) } : {}),
+    }
+  );
+}
+
+export interface CompletePaystackPaymentResult {
+  completed: boolean;
+  status: string;
+  already_completed?: boolean;
+}
+
+export async function completePaystackPayment(input: {
+  reference: string;
+  transactionId: string;
+  paystackStatus: "success";
+}) {
+  return bridgePost<CompletePaystackPaymentResult>(
+    "CompletePaystackPayment",
+    {
+      reference: input.reference,
+      transaction_id: input.transactionId,
+      paystack_status: input.paystackStatus,
+    }
+  );
+}
+export interface MarkPaystackPaymentForReconciliationResult {
+  flagged: boolean;
+  status: "reconciliation_required";
+}
+
+export async function markPaystackPaymentForReconciliation(input: {
+  reference: string;
+  error: string;
+}) {
+  return bridgePost<MarkPaystackPaymentForReconciliationResult>(
+    "MarkPaystackPaymentForReconciliation",
+    {
+      reference: input.reference,
+      error: input.error.slice(0, 500),
+    }
+  );
 }
