@@ -179,16 +179,24 @@ export interface AddOrderInput {
   billingcycle?: string;
 }
 
+
+
 export async function addOrder(
   input: AddOrderInput
 ): Promise<WhmcsResult<AddOrderResponse>> {
   return whmcsPost<AddOrderResponse>("AddOrder", {
-    clientid:      input.clientid,
+    clientid: input.clientid,
     paymentmethod: input.paymentmethod,
-    "pid[]":       input.pids.map(String),
-    ...(input.billingcycle ? { billingcycle: input.billingcycle } : {}),
+    pid: input.pids.map(String),
+    ...(input.billingcycle
+      ? {
+          billingcycle: input.pids.map(() => input.billingcycle!),
+        }
+      : {}),
   });
 }
+
+
 
 // --------------------------------------------------------------------------
 // Client-area reads (user-specific — never cached)
