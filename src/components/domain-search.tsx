@@ -1,17 +1,35 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import {
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type ChangeEvent,
+} from "react";
+
 import {
   ALLOWED_EXTENSIONS,
   validateDomain,
   type AllowedExtension,
 } from "@/lib/domain-validation";
-import { integrations } from "@/lib/integrations";
 
 type SearchState =
   | { kind: "idle" }
-  | { kind: "valid"; domain: string }
+  | { kind: "checking"; domain: string }
+  | { kind: "available"; domain: string }
+  | { kind: "unavailable"; domain: string }
   | { kind: "error"; message: string };
+
+interface CheckResponse {
+  success: boolean;
+  data?: {
+    domain: string;
+    available: boolean;
+    reason: string | null;
+  };
+  error?: string;
+}
 
 export function DomainSearch() {
   const inputId = useId();
@@ -20,28 +38,84 @@ export function DomainSearch() {
   const inputRef = useRef<HTMLInputElement>(null);
 
   const [raw, setRaw] = useState("");
-  const [extension, setExtension] = useState<AllowedExtension>(".co.ke");
-  const [state, setState] = useState<SearchState>({ kind: "idle" });
+  const [extension, setExtension] =
+    useState<AllowedExtension>(".co.ke");
+  const [state, setState] = useState<SearchState>({
+    kind: "idle",
+  });
 
-  const registryConnected =
-    integrations.domainRegistry.status === "connected";
-
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const result = validateDomain(raw, extension);
-    if (!result.valid) {
-      setState({ kind: "error", message: result.error! });
+
+    const validation = validateDomain(raw, extension);
+
+    if (!validation.valid) {
+      setState({
+        kind: "error",
+        message: validation.error ?? "Please enter a valid domain.",
+      });
       inputRef.current?.focus();
       return;
     }
-    // Format is valid — check registry status
-    setState({ kind: "valid", domain: result.normalised });
+
+    const domain = validation.normalised;
+
+    setState({ kind: "checking", domain });
+
+    try {
+      const response = await fetch("/api/domains/check", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          domain: raw,
+          extension,
+        }),
+        cache: "no-store",
+      });
+
+      const result =
+        (await response.json()) as CheckResponse;
+
+      if (!response.ok || !result.success || !result.data) {
+        setState({
+          kind: "error",
+          message:
+            result.error ??
+            "We couldn't check this domain. Please try again.",
+        });
+        return;
+      }
+
+      setState(
+        result.data.available
+          ? { kind: "available", domain: result.data.domain }
+          : { kind: "unavailable", domain: result.data.domain }
+      );
+    } catch {
+      setState({
+        kind: "error",
+        message:
+          "Unable to connect to the domain service. Please try again shortly.",
+      });
+    }
   }
 
-  function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
+  function handleChange(e: ChangeEvent<HTMLInputElement>) {
     setRaw(e.target.value);
-    if (state.kind === "error") setState({ kind: "idle" });
+    setState({ kind: "idle" });
   }
+
+  function handleExtensionChange(
+    e: ChangeEvent<HTMLSelectElement>
+  ) {
+    setExtension(e.target.value as AllowedExtension);
+    setState({ kind: "idle" });
+  }
+
+  const isChecking = state.kind === "checking";
 
   return (
     <section
@@ -51,13 +125,20 @@ export function DomainSearch() {
       style={{ backgroundColor: "var(--color-bg)" }}
     >
       <div className="container">
-        <div style={{ maxWidth: 680, marginInline: "auto", textAlign: "center" }}>
+        <div
+          style={{
+            maxWidth: 680,
+            marginInline: "auto",
+            textAlign: "center",
+          }}
+        >
           <h2
             id="domains-heading"
             style={{ marginBottom: "0.5rem" }}
           >
             Find your domain
           </h2>
+
           <p
             style={{
               color: "var(--color-muted)",
@@ -65,8 +146,9 @@ export function DomainSearch() {
               marginInline: "auto",
             }}
           >
-            Your domain is your address on the internet. Choose one that reflects
-            your business and pair it with professional hosting and email.
+            Your domain is your address on the internet.
+            Choose one that reflects your business and pair
+            it with professional hosting and email.
           </p>
 
           <form
@@ -85,15 +167,24 @@ export function DomainSearch() {
                 flexWrap: "wrap",
               }}
             >
-              {/* Domain input */}
-              <div style={{ flex: "1 1 200px", minWidth: 0, position: "relative" }}>
+              <div
+                style={{
+                  flex: "1 1 200px",
+                  minWidth: 0,
+                  position: "relative",
+                }}
+              >
                 <label
                   htmlFor={inputId}
                   className="form-label"
-                  style={{ textAlign: "left", marginBottom: "0.375rem" }}
+                  style={{
+                    textAlign: "left",
+                    marginBottom: "0.375rem",
+                  }}
                 >
                   Domain name
                 </label>
+
                 <input
                   ref={inputRef}
                   id={inputId}
@@ -104,32 +195,40 @@ export function DomainSearch() {
                   onChange={handleChange}
                   autoComplete="off"
                   autoCapitalize="none"
-                  spellCheck="false"
+                  spellCheck={false}
                   aria-describedby={
                     state.kind === "error"
                       ? errorId
-                      : state.kind === "valid"
-                      ? resultId
-                      : undefined
+                      : state.kind !== "idle"
+                        ? resultId
+                        : undefined
                   }
-                  aria-invalid={state.kind === "error" ? "true" : undefined}
+                  aria-invalid={
+                    state.kind === "error" ? "true" : undefined
+                  }
                 />
               </div>
 
-              {/* Extension select */}
-              <div style={{ flexShrink: 0, alignSelf: "flex-end" }}>
+              <div
+                style={{
+                  flexShrink: 0,
+                  alignSelf: "flex-end",
+                }}
+              >
                 <label
                   htmlFor={`${inputId}-ext`}
                   className="form-label"
                 >
                   Extension
                 </label>
+
                 <select
                   id={`${inputId}-ext`}
                   className="form-select"
                   value={extension}
-                  onChange={(e) => setExtension(e.target.value as AllowedExtension)}
+                  onChange={handleExtensionChange}
                   style={{ width: "auto", minWidth: 110 }}
+                  disabled={isChecking}
                 >
                   {ALLOWED_EXTENSIONS.map((ext) => (
                     <option key={ext} value={ext}>
@@ -139,15 +238,23 @@ export function DomainSearch() {
                 </select>
               </div>
 
-              {/* Submit */}
-              <div style={{ flexShrink: 0, alignSelf: "flex-end" }}>
-                <button type="submit" className="btn btn-primary">
-                  Search
+              <div
+                style={{
+                  flexShrink: 0,
+                  alignSelf: "flex-end",
+                }}
+              >
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={isChecking}
+                  aria-disabled={isChecking}
+                >
+                  {isChecking ? "Checking..." : "Search"}
                 </button>
               </div>
             </div>
 
-            {/* Inline error */}
             {state.kind === "error" && (
               <p
                 id={errorId}
@@ -160,56 +267,64 @@ export function DomainSearch() {
               </p>
             )}
 
-            {/* Result */}
-            {state.kind === "valid" && (
+            {state.kind === "checking" && (
               <div
                 id={resultId}
                 role="status"
                 aria-live="polite"
                 style={{
                   padding: "1rem",
-                  borderRadius: "var(--radius-sm)",
                   border: "1px solid var(--color-border)",
-                  backgroundColor: "var(--color-surface)",
+                  borderRadius: "var(--radius-sm)",
                   textAlign: "left",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "0.375rem",
                 }}
               >
-                <p
-                  style={{
-                    fontFamily: "var(--font-display)",
-                    fontWeight: 600,
-                    color: "var(--color-text)",
-                    marginBottom: 0,
-                  }}
-                >
+                Checking <strong>{state.domain}</strong> with
+                the domain registry...
+              </div>
+            )}
+
+            {state.kind === "available" && (
+              <div
+                id={resultId}
+                role="status"
+                aria-live="polite"
+                style={{
+                  padding: "1rem",
+                  border: "1px solid #228B55",
+                  borderRadius: "var(--radius-sm)",
+                  backgroundColor: "rgba(34,139,85,0.06)",
+                  textAlign: "left",
+                }}
+              >
+                <p style={{ fontWeight: 600, marginBottom: "0.375rem" }}>
                   {state.domain}
                 </p>
-                <p
-                  style={{
-                    fontSize: "var(--text-sm)",
-                    color: "var(--color-muted)",
-                    marginBottom: 0,
-                  }}
-                >
-                  {registryConnected
-                    ? "Checking availability…"
-                    : "Format looks valid. Live availability checking is not connected yet."}
+                <p style={{ marginBottom: 0 }}>
+                  This domain is available for registration!
                 </p>
-                {!registryConnected && (
-                  <p
-                    style={{
-                      fontSize: "var(--text-sm)",
-                      color: "var(--color-muted)",
-                      marginBottom: 0,
-                    }}
-                  >
-                    To enquire about this domain, use the{" "}
-                    <a href="#contact">contact form</a>.
-                  </p>
-                )}
+              </div>
+            )}
+
+            {state.kind === "unavailable" && (
+              <div
+                id={resultId}
+                role="status"
+                aria-live="polite"
+                style={{
+                  padding: "1rem",
+                  border: "1px solid var(--color-border)",
+                  borderRadius: "var(--radius-sm)",
+                  textAlign: "left",
+                }}
+              >
+                <p style={{ fontWeight: 600, marginBottom: "0.375rem" }}>
+                  {state.domain}
+                </p>
+                <p style={{ marginBottom: 0 }}>
+                  This domain is not available for registration.
+                  Try another name or extension.
+                </p>
               </div>
             )}
           </form>
