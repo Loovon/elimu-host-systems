@@ -340,6 +340,7 @@ export async function domainCheckoutAction(
     period_years: periodYears,
     invoice_id:   invoiceId,
     client_id:    session.clientId,
+    currency:     currency,
     nameservers,
     contact: {
       name:    contactName,

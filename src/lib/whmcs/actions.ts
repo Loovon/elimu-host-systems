@@ -687,6 +687,7 @@ export interface PrepareDomainRegistrationInput {
   period_years: number;
   invoice_id:   number;
   client_id:    number;
+  currency:     string;
   nameservers:  string[];  // validated FQDNs, sent as ns1/ns2/ns3
   contact: {
     name:    string;
@@ -714,6 +715,7 @@ export async function prepareDomainRegistration(
       period_years: input.period_years,
       invoice_id:   input.invoice_id,
       client_id:    input.client_id,
+      currency:     input.currency,
       // Nameservers sent as ns1, ns2, ns3 (PHP reads these keys)
       ...Object.fromEntries(
         input.nameservers.map((ns, i) => [`ns${i + 1}`, ns])
