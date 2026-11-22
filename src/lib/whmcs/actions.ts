@@ -673,3 +673,61 @@ export async function eppDomainRegister(reference: string) {
     { reference }
   );
 }
+
+// ── Domain registration preparation (bridge-backed) ─────────────
+// Called before Paystack initialization.
+// Creates the domain registration record and encrypted payload on the
+// DigitalOcean bridge, keyed by the unique payment reference.
+// The settlement path (RecordDomainPaymentForRegistration + EppDomainRegister)
+// uses this record after the payment is verified.
+
+export interface PrepareDomainRegistrationInput {
+  reference:    string;
+  domain:       string;
+  period_years: number;
+  invoice_id:   number;
+  client_id:    number;
+  nameservers:  string[];  // validated FQDNs, sent as ns1/ns2/ns3
+  contact: {
+    name:    string;
+    email:   string;
+    street:  string;
+    city:    string;
+    country: string; // ISO-2, e.g. "KE"
+  };
+}
+
+export interface PrepareDomainRegistrationResult {
+  prepared:     boolean;
+  reference:    string;
+  domain:       string;
+}
+
+export async function prepareDomainRegistration(
+  input: PrepareDomainRegistrationInput
+): Promise<WhmcsResult<PrepareDomainRegistrationResult>> {
+  const result = await bridgePost<PrepareDomainRegistrationResult>(
+    "CreateDomainRegistrationRequest",
+    {
+      reference:    input.reference,
+      domain:       input.domain,
+      period_years: input.period_years,
+      invoice_id:   input.invoice_id,
+      client_id:    input.client_id,
+      // Nameservers sent as ns1, ns2, ns3 (PHP reads these keys)
+      ...Object.fromEntries(
+        input.nameservers.map((ns, i) => [`ns${i + 1}`, ns])
+      ),
+      // Contact details sent flat; PHP handler reads contact_* keys
+      contact_name:    input.contact.name,
+      contact_email:   input.contact.email,
+      contact_street:  input.contact.street,
+      contact_city:    input.contact.city,
+      contact_country: input.contact.country,
+    }
+  );
+
+  if (!result.success) return result;
+
+  return { success: true, data: result.data as PrepareDomainRegistrationResult };
+}

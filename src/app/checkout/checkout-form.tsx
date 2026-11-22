@@ -195,7 +195,7 @@ export function CheckoutForm({
             M-PESA is available for supported KES
             payments. Card availability depends on
             your account currency and Paystack settings.
-            You will be redirected to Paystack's secure
+            You will be redirected to Paystack&apos;s secure
             checkout to complete payment.
           </p>
         </div>

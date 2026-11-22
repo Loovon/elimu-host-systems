@@ -20,6 +20,7 @@ type FeeQuote =
   | {
       kind: "quoted";
       registryFee: string;
+      customerPrice: number;
       currency: "KES";
       periodYears: number;
     }
@@ -51,6 +52,7 @@ interface FeeResponse {
   data?: {
     domain: string;
     registry_fee: string;
+    customer_price: number;
     currency: string;
     period_years: number;
   };
@@ -112,6 +114,7 @@ export function DomainSearch() {
           fee: {
             kind: "quoted",
             registryFee: result.data!.registry_fee,
+            customerPrice: result.data!.customer_price,
             currency: "KES",
             periodYears: result.data!.period_years,
           },
@@ -399,18 +402,15 @@ export function DomainSearch() {
                   textAlign: "left",
                 }}
               >
-                <p style={{ fontWeight: 600, marginBottom: "0.375rem" }}>
-                  {state.domain}
-                </p>
-
-                <p style={{ marginBottom: "1rem" }}>
-                  This domain is available for registration!
-                </p>
-
                 {state.fee.kind === "loading" && (
-                  <p role="status">
-                    Retrieving the live KeNIC registration price...
-                  </p>
+                  <div>
+                    <p style={{ fontWeight: 600, marginBottom: "0.375rem" }}>
+                      {state.domain}
+                    </p>
+                    <p role="status" style={{ color: "var(--color-muted)", fontSize: "var(--text-sm)" }}>
+                      Getting the registration price…
+                    </p>
+                  </div>
                 )}
 
                 {state.fee.kind === "error" && (
@@ -433,37 +433,114 @@ export function DomainSearch() {
                       paddingTop: "1rem",
                     }}
                   >
-                    <p style={{ marginBottom: "0.25rem" }}>
-                      KeNIC registry fee · {state.fee.periodYears} year
-                    </p>
-
+                    {/* Status badge */}
                     <p
                       style={{
-                        fontSize: "1.75rem",
+                        display: "inline-block",
+                        fontSize: "var(--text-xs)",
                         fontWeight: 700,
-                        marginBottom: "0.5rem",
+                        letterSpacing: "0.08em",
+                        textTransform: "uppercase",
+                        color: "var(--color-primary)",
+                        backgroundColor: "rgba(8,122,67,0.1)",
+                        borderRadius: "var(--radius-sm)",
+                        padding: "0.2em 0.6em",
+                        marginBottom: "0.75rem",
                       }}
                     >
-                      {state.fee.currency}{" "}
-                      {Number(state.fee.registryFee).toLocaleString(
-                        "en-KE",
-                        {
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2,
-                        }
-                      )}
+                      Available
                     </p>
 
                     <p
                       style={{
-                        color: "var(--color-muted)",
-                        fontSize: "var(--text-sm)",
-                        marginBottom: 0,
+                        fontFamily: "var(--font-display)",
+                        fontWeight: 700,
+                        fontSize: "var(--text-xl)",
+                        marginBottom: "0.25rem",
+                        color: "var(--color-text)",
                       }}
                     >
-                      Registry fee only. The final ElimuHost
-                      customer price will be confirmed at checkout.
+                      {state.domain}
                     </p>
+
+                    <p
+                      style={{
+                        fontSize: "var(--text-sm)",
+                        color: "var(--color-muted)",
+                        marginBottom: "1rem",
+                      }}
+                    >
+                      This domain is available!
+                    </p>
+
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "1fr 1fr",
+                        gap: "0.75rem",
+                        marginBottom: "1.25rem",
+                        fontSize: "var(--text-sm)",
+                      }}
+                    >
+                      <div>
+                        <p
+                          style={{
+                            color: "var(--color-muted)",
+                            marginBottom: "0.2rem",
+                          }}
+                        >
+                          Registration period
+                        </p>
+                        <p
+                          style={{
+                            fontWeight: 600,
+                            marginBottom: 0,
+                          }}
+                        >
+                          {state.fee.periodYears}{" "}
+                          {state.fee.periodYears === 1
+                            ? "year"
+                            : "years"}
+                        </p>
+                      </div>
+
+                      <div>
+                        <p
+                          style={{
+                            color: "var(--color-muted)",
+                            marginBottom: "0.2rem",
+                          }}
+                        >
+                          Registration price
+                        </p>
+                        <p
+                          style={{
+                            fontFamily: "var(--font-display)",
+                            fontWeight: 700,
+                            fontSize: "var(--text-xl)",
+                            color: "var(--color-text)",
+                            marginBottom: 0,
+                          }}
+                        >
+                          {new Intl.NumberFormat("en-KE", {
+                            style: "currency",
+                            currency: "KES",
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 2,
+                          }).format(state.fee.customerPrice)}
+                        </p>
+                      </div>
+                    </div>
+
+                    <a
+                      href={`/domain-checkout?domain=${encodeURIComponent(
+                        state.domain
+                      )}&period=${state.fee.periodYears}`}
+                      className="btn btn-primary"
+                      style={{ width: "100%", justifyContent: "center" }}
+                    >
+                      Continue to registration
+                    </a>
                   </div>
                 )}
               </div>

@@ -596,7 +596,7 @@ export async function settlePaystackPayment(
 
     try {
       registration = await eppDomainRegister(reference);
-    } catch (error) {
+    } catch {
       return flagForReconciliation(
         reference,
         "The EPP registration request returned an uncertain result. Manual registry reconciliation is required."

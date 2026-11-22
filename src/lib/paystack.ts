@@ -18,7 +18,7 @@ interface InitializePaystackInput {
   reference: string;
   metadata: {
     invoiceId: number;
-    orderId: number;
+    orderId?: number | null;
     clientId: number;
   };
 }

@@ -1,7 +1,6 @@
 ﻿import { NextRequest, NextResponse } from "next/server";
-import { settlePaystackPayment } from "@/lib/paystack-settlement";
-
-
+import { settlePaystackPayment }    from "@/lib/paystack-settlement";
+import { getPaystackPayment }       from "@/lib/whmcs/actions";
 
 export async function GET(request: NextRequest) {
   const reference = request.nextUrl.searchParams.get("reference");
@@ -26,8 +25,22 @@ export async function GET(request: NextRequest) {
     console.error("Paystack callback processing error:", error);
   }
 
-  // The status page independently reads the authoritative payment ledger.
-  const destination = new URL("/payment/status", request.url);
+  // Look up the payment type to route the customer to the right status page.
+  let statusPath = "/payment/status";
+
+  try {
+    const paymentResult = await getPaystackPayment(reference);
+    if (
+      paymentResult.success &&
+      paymentResult.data.payment_type === "domain_registration"
+    ) {
+      statusPath = "/domain-checkout/confirmation";
+    }
+  } catch {
+    // Fall through to generic status page on error
+  }
+
+  const destination = new URL(statusPath, request.url);
   destination.searchParams.set("reference", reference);
 
   return NextResponse.redirect(destination);

@@ -6,6 +6,11 @@ import {
   type AllowedExtension,
 } from "@/lib/domain-validation";
 import { bridgePost } from "@/lib/whmcs/client";
+import {
+  calculateDomainPrice,
+  MIN_PERIOD_YEARS,
+  MAX_PERIOD_YEARS,
+} from "@/lib/domain-pricing";
 
 interface DomainFeeData {
   success: boolean;
@@ -35,8 +40,8 @@ export async function POST(request: Request) {
       typeof input.domain !== "string" ||
       typeof input.period_years !== "number" ||
       !Number.isInteger(input.period_years) ||
-      input.period_years < 1 ||
-      input.period_years > 10
+      input.period_years < MIN_PERIOD_YEARS ||
+      input.period_years > MAX_PERIOD_YEARS
     ) {
       return NextResponse.json(
         { success: false, error: "Invalid domain or registration period." },
@@ -108,6 +113,11 @@ export async function POST(request: Request) {
         data: {
           domain: result.data.domain,
           registry_fee: result.data.registry_fee,
+          customer_price: calculateDomainPrice(
+            result.data.registry_fee,
+            result.data.period_years,
+            result.data.domain
+          ).customerPrice,
           currency: result.data.currency,
           period_years: result.data.period_years,
         },
