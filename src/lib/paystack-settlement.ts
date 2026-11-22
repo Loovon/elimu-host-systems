@@ -11,6 +11,8 @@ import {
   getPaystackPayment,
   getTransactions,
   getOrders,
+  recordDomainPaymentForRegistration,
+  eppDomainRegister,
   type WhmcsOrder,
   markPaystackPaymentForReconciliation,
   type PaystackPaymentRecord,
@@ -226,10 +228,27 @@ function paymentMetadataMatches(
 
   if (!parsed) return false;
 
+  const invoiceMatches =
+    Number(parsed.invoiceId) === payment.invoice_id;
+
+  const clientMatches =
+    Number(parsed.clientId) === payment.client_id;
+
+  if (!invoiceMatches || !clientMatches) return false;
+
+  if (payment.payment_type === "domain_registration") {
+    return (
+      payment.order_id === null &&
+      (parsed.orderId === null ||
+        parsed.orderId === undefined ||
+        parsed.orderId === "")
+    );
+  }
+
   return (
-    Number(parsed.invoiceId) === payment.invoice_id &&
-    Number(parsed.orderId) === payment.order_id &&
-    Number(parsed.clientId) === payment.client_id
+    payment.payment_type === "hosting" &&
+    payment.order_id !== null &&
+    Number(parsed.orderId) === payment.order_id
   );
 }
 
@@ -303,14 +322,19 @@ export async function settlePaystackPayment(
   }
 
   // 3. Validate the transaction against the original ledger.
-    if (
+      if (
     !Number.isSafeInteger(transaction.amount) ||
     transaction.amount !==
       paymentAmountInSubunits(payment.amount_subunit) ||
+    typeof transaction.currency !== "string" ||
     transaction.currency.toUpperCase() !==
       String(payment.currency).toUpperCase() ||
     !paymentMetadataMatches(transaction.metadata, payment)
   ) {
+    return flagForReconciliation(
+      reference,
+      "Paystack transaction amount, currency, or metadata does not match the payment ledger."
+    );
   }
 
   if (payment.status === "succeeded") {
@@ -544,7 +568,92 @@ export async function settlePaystackPayment(
     );
   }
 
-    // 10. Inspect the WHMCS order before accepting it.
+  // 10. Branch by payment type.
+
+  // Domain registration settlement:
+  // WHMCS transaction is confirmed, but the domain is not yet registered.
+  if (payment.payment_type === "domain_registration") {
+    if (payment.order_id !== null) {
+      return flagForReconciliation(
+        reference,
+        "Domain registration payment unexpectedly contains a WHMCS order ID."
+      );
+    }
+
+    const recorded = await recordDomainPaymentForRegistration({
+      reference,
+      transactionId,
+    });
+
+    if (!recorded.success) {
+      return flagForReconciliation(
+        reference,
+        "WHMCS recorded the invoice transaction, but the domain payment ledger could not be updated."
+      );
+    }
+
+    let registration;
+
+    try {
+      registration = await eppDomainRegister(reference);
+    } catch (error) {
+      return flagForReconciliation(
+        reference,
+        "The EPP registration request returned an uncertain result. Manual registry reconciliation is required."
+      );
+    }
+
+    if (!registration.success) {
+      return flagForReconciliation(
+        reference,
+        "The EPP bridge did not confirm registration. Manual reconciliation is required."
+      );
+    }
+
+    const result = registration.data;
+
+    if (
+      result.status !== "registered" ||
+      (
+        result.epp_code !== "1000" &&
+        result.already_registered !== true
+      )
+    ) {
+      return flagForReconciliation(
+        reference,
+        result.message ||
+          "Domain registration is pending or requires registry reconciliation."
+      );
+    }
+
+    const completed = await completePaystackPayment({
+      reference,
+      transactionId,
+      paystackStatus: "success",
+    });
+
+    if (!completed.success) {
+      return flagForReconciliation(
+        reference,
+        "The domain was registered, but its payment ledger could not be completed."
+      );
+    }
+
+    return {
+      success: true,
+      status: "succeeded",
+      reference,
+    };
+  }
+
+  // Hosting settlement: inspect and accept the WHMCS order.
+  if (payment.order_id === null) {
+    return flagForReconciliation(
+      reference,
+      "Payment ledger has no associated order ID; cannot accept order."
+    );
+  }
+
   const orderResult = await getOrders(payment.order_id);
 
   if (!orderResult.success) {

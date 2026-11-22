@@ -1,3 +1,4 @@
+
 "use client";
 
 import {
@@ -14,10 +15,24 @@ import {
   type AllowedExtension,
 } from "@/lib/domain-validation";
 
+type FeeQuote =
+  | { kind: "loading" }
+  | {
+      kind: "quoted";
+      registryFee: string;
+      currency: "KES";
+      periodYears: number;
+    }
+  | { kind: "error"; message: string };
+
 type SearchState =
   | { kind: "idle" }
   | { kind: "checking"; domain: string }
-  | { kind: "available"; domain: string }
+  | {
+      kind: "available";
+      domain: string;
+      fee: FeeQuote;
+    }
   | { kind: "unavailable"; domain: string }
   | { kind: "error"; message: string };
 
@@ -27,6 +42,17 @@ interface CheckResponse {
     domain: string;
     available: boolean;
     reason: string | null;
+  };
+  error?: string;
+}
+
+interface FeeResponse {
+  success: boolean;
+  data?: {
+    domain: string;
+    registry_fee: string;
+    currency: string;
+    period_years: number;
   };
   error?: string;
 }
@@ -43,6 +69,73 @@ export function DomainSearch() {
   const [state, setState] = useState<SearchState>({
     kind: "idle",
   });
+
+  async function getRegistrationFee(domain: string) {
+    try {
+      const response = await fetch("/api/domains/fee", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          domain,
+          period_years: 1,
+        }),
+        cache: "no-store",
+      });
+
+      const result = (await response.json()) as FeeResponse;
+
+      if (
+        !response.ok ||
+        !result.success ||
+        !result.data ||
+        result.data.currency !== "KES" ||
+        !/^\d+(\.\d{1,2})?$/.test(result.data.registry_fee)
+      ) {
+        throw new Error(
+          result.error ?? "Unable to retrieve the registration price."
+        );
+      }
+
+      setState((current) => {
+        if (
+          current.kind !== "available" ||
+          current.domain !== domain
+        ) {
+          return current;
+        }
+
+        return {
+          ...current,
+          fee: {
+            kind: "quoted",
+            registryFee: result.data!.registry_fee,
+            currency: "KES",
+            periodYears: result.data!.period_years,
+          },
+        };
+      });
+    } catch {
+      setState((current) => {
+        if (
+          current.kind !== "available" ||
+          current.domain !== domain
+        ) {
+          return current;
+        }
+
+        return {
+          ...current,
+          fee: {
+            kind: "error",
+            message: "We couldn't retrieve the live price. Please try again.",
+          },
+        };
+      });
+    }
+  }
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -76,8 +169,7 @@ export function DomainSearch() {
         cache: "no-store",
       });
 
-      const result =
-        (await response.json()) as CheckResponse;
+      const result = (await response.json()) as CheckResponse;
 
       if (!response.ok || !result.success || !result.data) {
         setState({
@@ -89,11 +181,21 @@ export function DomainSearch() {
         return;
       }
 
-      setState(
-        result.data.available
-          ? { kind: "available", domain: result.data.domain }
-          : { kind: "unavailable", domain: result.data.domain }
-      );
+      if (!result.data.available) {
+        setState({
+          kind: "unavailable",
+          domain: result.data.domain,
+        });
+        return;
+      }
+
+      setState({
+        kind: "available",
+        domain: result.data.domain,
+        fee: { kind: "loading" },
+      });
+
+      await getRegistrationFee(result.data.domain);
     } catch {
       setState({
         kind: "error",
@@ -300,9 +402,70 @@ export function DomainSearch() {
                 <p style={{ fontWeight: 600, marginBottom: "0.375rem" }}>
                   {state.domain}
                 </p>
-                <p style={{ marginBottom: 0 }}>
+
+                <p style={{ marginBottom: "1rem" }}>
                   This domain is available for registration!
                 </p>
+
+                {state.fee.kind === "loading" && (
+                  <p role="status">
+                    Retrieving the live KeNIC registration price...
+                  </p>
+                )}
+
+                {state.fee.kind === "error" && (
+                  <div>
+                    <p role="alert">{state.fee.message}</p>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => getRegistrationFee(state.domain)}
+                    >
+                      Retry price lookup
+                    </button>
+                  </div>
+                )}
+
+                {state.fee.kind === "quoted" && (
+                  <div
+                    style={{
+                      borderTop: "1px solid var(--color-border)",
+                      paddingTop: "1rem",
+                    }}
+                  >
+                    <p style={{ marginBottom: "0.25rem" }}>
+                      KeNIC registry fee · {state.fee.periodYears} year
+                    </p>
+
+                    <p
+                      style={{
+                        fontSize: "1.75rem",
+                        fontWeight: 700,
+                        marginBottom: "0.5rem",
+                      }}
+                    >
+                      {state.fee.currency}{" "}
+                      {Number(state.fee.registryFee).toLocaleString(
+                        "en-KE",
+                        {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        }
+                      )}
+                    </p>
+
+                    <p
+                      style={{
+                        color: "var(--color-muted)",
+                        fontSize: "var(--text-sm)",
+                        marginBottom: 0,
+                      }}
+                    >
+                      Registry fee only. The final ElimuHost
+                      customer price will be confirmed at checkout.
+                    </p>
+                  </div>
+                )}
               </div>
             )}
 

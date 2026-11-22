@@ -1,4 +1,4 @@
- import "server-only";
+import "server-only";
 /**
  * Typed WHMCS action wrappers.
  * Each function calls whmcsPost with the correct params and returns a
@@ -13,39 +13,39 @@ import { cacheLife, cacheTag } from "next/cache";
 // --------------------------------------------------------------------------
 
 export interface WhmcsProduct {
-  pid:           number;
-  name:          string;
-  description:   string;
-  type:          string;
-  paytype:       string;
-  module:        string;
-  pricing:       Record<string, { monthly?: string; annually?: string; biennially?: string; triennially?: string }>;
+  pid: number;
+  name: string;
+  description: string;
+  type: string;
+  paytype: string;
+  module: string;
+  pricing: Record<string, { monthly?: string; annually?: string; biennially?: string; triennially?: string }>;
 }
 
 interface GetProductsResponse {
-  result:     "success";
+  result: "success";
   numresults: number;
-  products:   { product: WhmcsProduct[] };
+  products: { product: WhmcsProduct[] };
   [key: string]: unknown;
 }
 
 export interface WhmcsPaymentMethod {
-  module:      string;
+  module: string;
   displayname: string;
 }
 
 interface GetPaymentMethodsResponse {
-  result:         "success";
+  result: "success";
   paymentmethods: { paymentmethod: WhmcsPaymentMethod[] };
   [key: string]: unknown;
 }
 
 export interface WhmcsClientDetails {
-  id:            number;
-  firstname:     string;
-  lastname:      string;
-  email:         string;
-  status:        string;
+  id: number;
+  firstname: string;
+  lastname: string;
+  email: string;
+  status: string;
   currency_code: string;
   [key: string]: unknown;
 }
@@ -57,61 +57,68 @@ interface GetClientsDetailsResponse {
 }
 
 export interface WhmcsClientProduct {
-  id:          number;
-  name:        string;
-  status:      string;
-  regdate:     string;
+  id: number;
+  name: string;
+  status: string;
+  regdate: string;
   nextduedate: string;
-  domain:      string;
+  domain: string;
 }
 
 interface GetClientsProductsResponse {
-  result:     "success";
+  result: "success";
   numresults: number;
-  products:   { product: WhmcsClientProduct[] };
+  products: { product: WhmcsClientProduct[] };
   [key: string]: unknown;
 }
 
 export interface WhmcsInvoice {
-  id:              number;
-  userid:          number;
-  total:           string;
-  status:          string;
-  duedate:         string;
-  currencycode:    string;
+  id: number;
+  userid: number;
+  total: string;
+  status: string;
+  duedate: string;
+  currencycode: string;
   currencyprefix?: string;
   currencysuffix?: string;
 }
 
 interface GetInvoicesResponse {
-  result:     "success";
+  result: "success";
   numresults: number;
-  invoices:   { invoice: WhmcsInvoice[] };
+  invoices: { invoice: WhmcsInvoice[] };
   [key: string]: unknown;
 }
 
 interface AddClientResponse {
-  result:   "success";
+  result: "success";
   clientid: number;
   [key: string]: unknown;
 }
 
 interface ValidateLoginResponse {
-  result:       "success";
-  userid:       number;
+  result: "success";
+  userid: number;
   passwordhash: string;
   [key: string]: unknown;
 }
 
 interface AddOrderResponse {
-  result:    "success";
-  orderid:   number;
+  result: "success";
+  orderid: number;
   invoiceid: number;
   [key: string]: unknown;
 }
 
+interface CreateInvoiceResponse {
+  result: "success";
+  invoiceid: number;
+  status: string;
+  [key: string]: unknown;
+}
+
 interface CreateSsoTokenResponse {
-  result:      "success";
+  result: "success";
   access_token: string;
   redirect_url: string;
   [key: string]: unknown;
@@ -140,16 +147,16 @@ export async function getPaymentMethods(): Promise<WhmcsResult<GetPaymentMethods
 // --------------------------------------------------------------------------
 
 export interface AddClientInput {
-  firstname:   string;
-  lastname:    string;
-  email:       string;
-  address1:    string;
-  city:        string;
-  state:       string;
-  postcode:    string;
-  country:     string;   // ISO-2, e.g. "KE"
+  firstname: string;
+  lastname: string;
+  email: string;
+  address1: string;
+  city: string;
+  state: string;
+  postcode: string;
+  country: string;   // ISO-2, e.g. "KE"
   phonenumber: string;
-  password2:   string;   // plain — transmitted over HTTPS to WHMCS; never stored here
+  password2: string;   // plain — transmitted over HTTPS to WHMCS; never stored here
 }
 
 export async function addClient(
@@ -173,9 +180,9 @@ export async function validateLogin(
 // --------------------------------------------------------------------------
 
 export interface AddOrderInput {
-  clientid:      number;
+  clientid: number;
   paymentmethod: string;
-  pids:          number[];   // product IDs
+  pids: number[];   // product IDs
   billingcycle?: string;
 }
 
@@ -190,12 +197,35 @@ export async function addOrder(
     pid: input.pids.map(String),
     ...(input.billingcycle
       ? {
-          billingcycle: input.pids.map(() => input.billingcycle!),
-        }
+        billingcycle: input.pids.map(() => input.billingcycle!),
+      }
       : {}),
   });
 }
 
+// Standalone invoice creation (e.g. domain registration).
+// This creates an invoice only; it does not create a hosting order.
+
+export interface CreateInvoiceInput {
+  userid: number;
+  itemdescription: string;
+  itemamount: number;
+  paymentmethod: string;
+}
+
+export async function createInvoice(
+  input: CreateInvoiceInput
+): Promise<WhmcsResult<CreateInvoiceResponse>> {
+  return whmcsPost<CreateInvoiceResponse>("CreateInvoice", {
+    userid: input.userid,
+    status: "Unpaid",
+    paymentmethod: input.paymentmethod,
+    autoapplycredit: 0,
+    itemdescription1: input.itemdescription,
+    itemamount1: input.itemamount,
+    itemtaxed1: 0,
+  });
+}
 
 
 // --------------------------------------------------------------------------
@@ -241,10 +271,10 @@ export interface WhmcsInvoiceDetails {
   status: string;
   paymentmethod: string;
   transactions?:
-    | ""
-    | {
-        transaction: WhmcsTransaction[] | WhmcsTransaction;
-      };
+  | ""
+  | {
+    transaction: WhmcsTransaction[] | WhmcsTransaction;
+  };
   [key: string]: unknown;
 }
 
@@ -266,10 +296,10 @@ interface GetTransactionsResponse {
   startnumber: number;
   numreturned: number;
   transactions:
-    | ""
-    | {
-        transaction: WhmcsTransaction[] | WhmcsTransaction;
-      };
+  | ""
+  | {
+    transaction: WhmcsTransaction[] | WhmcsTransaction;
+  };
   [key: string]: unknown;
 }
 
@@ -322,7 +352,7 @@ export async function createSsoToken(
   destination: SsoDestination
 ): Promise<WhmcsResult<CreateSsoTokenResponse>> {
   return whmcsPost<CreateSsoTokenResponse>("CreateSsoToken", {
-    client_id:   clientId,
+    client_id: clientId,
     destination,
   });
 }
@@ -334,12 +364,12 @@ export async function createSsoToken(
 
 export interface AddInvoicePaymentInput {
   invoiceid: number;
-  transid:   string;
-  gateway:   string;
-  date:      string;
-  amount?:   number;
-  fees?:     number;
-  noemail?:  boolean;
+  transid: string;
+  gateway: string;
+  date: string;
+  amount?: number;
+  fees?: number;
+  noemail?: boolean;
 }
 
 interface AddInvoicePaymentResponse {
@@ -352,11 +382,11 @@ export async function addInvoicePayment(
 ): Promise<WhmcsResult<AddInvoicePaymentResponse>> {
   return whmcsPost<AddInvoicePaymentResponse>("AddInvoicePayment", {
     invoiceid: input.invoiceid,
-    transid:   input.transid,
-    gateway:   input.gateway,
-    date:      input.date,
+    transid: input.transid,
+    gateway: input.gateway,
+    date: input.date,
     ...(input.amount !== undefined ? { amount: input.amount } : {}),
-    ...(input.fees   !== undefined ? { fees:   input.fees }   : {}),
+    ...(input.fees !== undefined ? { fees: input.fees } : {}),
     noemail: (input.noemail ?? true) ? 1 : 0,
   });
 }
@@ -377,10 +407,10 @@ interface GetOrdersResponse {
   startnumber?: number;
   numreturned?: number;
   orders:
-    | ""
-    | {
-        order: WhmcsOrder[] | WhmcsOrder;
-      };
+  | ""
+  | {
+    order: WhmcsOrder[] | WhmcsOrder;
+  };
   [key: string]: unknown;
 }
 
@@ -402,7 +432,7 @@ export async function getOrders(
 // ── Order acceptance after verified payment ─────────────────────
 
 export interface AcceptOrderInput {
-  orderid:    number;
+  orderid: number;
   autosetup?: boolean;
   sendemail?: boolean;
 }
@@ -416,7 +446,7 @@ export async function acceptOrder(
   input: AcceptOrderInput
 ): Promise<WhmcsResult<AcceptOrderResponse>> {
   return whmcsPost<AcceptOrderResponse>("AcceptOrder", {
-    orderid:   input.orderid,
+    orderid: input.orderid,
     autosetup: (input.autosetup ?? false) ? 1 : 0,
     sendemail: (input.sendemail ?? false) ? 1 : 0,
   });
@@ -425,19 +455,20 @@ export async function acceptOrder(
 // ── Paystack payment initialisation (bridge-backed) ─────────────
 
 export interface CreatePaystackPaymentInput {
-  reference:         string;
-  invoice_id:        number;
-  order_id:          number;
-  client_id:         number;
-  amount_subunit:    number;
-  currency:          "KES" | "USD";
+  reference: string;
+  invoice_id: number;
+  order_id: number | null;
+  payment_type?: "hosting" | "domain_registration";
+  client_id: number;
+  amount_subunit: number;
+  currency: "KES" | "USD";
   authorization_url: string;
 }
 
 interface CreatePaystackPaymentResponse {
-  created:   boolean;
+  created: boolean;
   reference: string;
-  status:    "initialized";
+  status: "initialized";
 }
 
 export async function createPaystackPayment(
@@ -448,7 +479,8 @@ export async function createPaystackPayment(
     {
       reference:         input.reference,
       invoice_id:        input.invoice_id,
-      order_id:          input.order_id,
+      ...(input.order_id !== null ? { order_id: input.order_id } : {}),
+      payment_type:      input.payment_type ?? "hosting",
       client_id:         input.client_id,
       amount_subunit:    input.amount_subunit,
       currency:          input.currency,
@@ -469,7 +501,8 @@ export async function createPaystackPayment(
 export interface PaystackPaymentRecord {
   reference: string;
   invoice_id: number;
-  order_id: number;
+  order_id: number | null;
+  payment_type: "hosting" | "domain_registration";
   client_id: number;
   amount_subunit: number;
   currency: "KES" | "USD";
@@ -531,7 +564,7 @@ export async function claimPaystackWebhookEvent(input: {
   event_type: string;
   reference?: string;
   transaction_id?: string;
-}){
+}) {
   return bridgePost<PaystackWebhookClaimData>(
     "ClaimPaystackWebhookEvent",
     {
@@ -550,7 +583,7 @@ export async function updatePaystackWebhookEvent(input: {
   claim_token: string;
   status: PaystackWebhookFinalStatus;
   error?: string;
-}){
+}) {
   return bridgePost<PaystackWebhookUpdateData>(
     "UpdatePaystackWebhookEvent",
     {
@@ -597,5 +630,46 @@ export async function markPaystackPaymentForReconciliation(input: {
       reference: input.reference,
       error: input.error.slice(0, 500),
     }
+  );
+}
+
+// ── Domain registration payment recording (bridge-backed) ───────
+
+export interface RecordDomainPaymentResult {
+  reference:           string;
+  transaction_id:      string;
+  payment_status:      "processing";
+  registration_status: string;
+  recorded:            boolean;
+}
+
+export async function recordDomainPaymentForRegistration(input: {
+  reference:     string;
+  transactionId: string;
+}) {
+  return bridgePost<RecordDomainPaymentResult>(
+    "RecordDomainPaymentForRegistration",
+    {
+      reference:      input.reference,
+      transaction_id: input.transactionId,
+    }
+  );
+}
+
+// ── EPP domain registration trigger (bridge-backed) ─────────────
+
+export interface EppDomainRegisterResult {
+  reference:          string;
+  domain:             string;
+  status:             string;        // "registered" on success
+  epp_code:           string;        // "1000" on success
+  already_registered: boolean;
+  message:            string;
+}
+
+export async function eppDomainRegister(reference: string) {
+  return bridgePost<EppDomainRegisterResult>(
+    "EppDomainRegister",
+    { reference }
   );
 }
