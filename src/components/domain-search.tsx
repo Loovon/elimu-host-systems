@@ -67,7 +67,7 @@ export function DomainSearch() {
 
   const [raw, setRaw] = useState("");
   const [extension, setExtension] =
-    useState<AllowedExtension>(".co.ke");
+    useState<AllowedExtension>(".sc.ke");
   const [state, setState] = useState<SearchState>({
     kind: "idle",
   });
@@ -359,6 +359,34 @@ export function DomainSearch() {
                 </button>
               </div>
             </div>
+
+            {extension === ".sc.ke" && (
+              <div
+                role="note"
+                style={{
+                  padding: "1rem",
+                  border: "1px solid var(--color-border)",
+                  borderRadius: "var(--radius-sm)",
+                  backgroundColor: "var(--color-surface, rgba(8,122,67,0.04))",
+                  textAlign: "left",
+                }}
+              >
+                <p style={{ fontWeight: 700, marginBottom: "0.375rem" }}>
+                  School eligibility documents required
+                </p>
+                <p style={{ fontSize: "var(--text-sm)", color: "var(--color-muted)", marginBottom: "0.5rem" }}>
+                  The .sc.ke category is intended for eligible schools. Proof of
+                  school registration or recognition is an expected supporting
+                  document; KeNIC is still confirming the final document checklist.
+                </p>
+                <p style={{ fontSize: "var(--text-sm)", marginBottom: 0 }}>
+                  Secure document upload and Elimu review are being connected.
+                  Domain availability and pricing can be checked now, but checkout
+                  and registration will remain blocked until the documents have
+                  been submitted and approved.
+                </p>
+              </div>
+            )}
 
             {state.kind === "error" && (
               <p
