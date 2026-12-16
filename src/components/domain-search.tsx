@@ -561,13 +561,13 @@ export function DomainSearch() {
                     </div>
 
                     <a
-                      href={`/domain-checkout?domain=${encodeURIComponent(
-                        state.domain
-                      )}&period=${state.fee.periodYears}`}
+                      href={extension === ".sc.ke"
+                        ? `/school-eligibility?domain=${encodeURIComponent(state.domain)}`
+                        : `/domain-checkout?domain=${encodeURIComponent(state.domain)}&period=${state.fee.periodYears}`}
                       className="btn btn-primary"
                       style={{ width: "100%", justifyContent: "center" }}
                     >
-                      Continue to registration
+                      {extension === ".sc.ke" ? "Submit school eligibility documents" : "Continue to registration"}
                     </a>
                   </div>
                 )}
