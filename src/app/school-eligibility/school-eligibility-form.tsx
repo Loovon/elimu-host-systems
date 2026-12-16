@@ -1,16 +1,16 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 
 const MAX_FILE = 10 * 1024 * 1024;
 const TYPES = ["application/pdf", "image/jpeg", "image/png"];
 
 export function SchoolEligibilityForm({ domain }: { domain: string }) {
+  const router = useRouter();
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState(false);
   const [message, setMessage] = useState("");
-  const [reference, setReference] = useState("");
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -30,11 +30,11 @@ export function SchoolEligibilityForm({ domain }: { domain: string }) {
       const response = await fetch("/api/school-eligibility/applications", { method: "POST", body: data, cache: "no-store" });
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.message || "Submission failed. Please try again.");
-      setReference(result.data?.application_reference || "");
-      setDone(true);
-      setMessage("Your documents have been submitted securely for review. This submission does not approve the school or create a payment invoice.");
+      const reference = result.data?.application_reference;
+      if (!reference) throw new Error("The application was submitted, but we could not retrieve its reference. Please contact ElimuHost support.");
       form.reset();
       setFiles([]);
+      router.push(`/school-eligibility/pending?reference=${encodeURIComponent(reference)}`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "We couldn't submit your application.");
     } finally {
@@ -77,8 +77,8 @@ export function SchoolEligibilityForm({ domain }: { domain: string }) {
       </label>
       {files.length > 0 && <ul style={{ fontSize: "var(--text-sm)", paddingLeft: "1.25rem" }}>{files.map((file, i) => <li key={i}>{file.name} ({(file.size / 1024 / 1024).toFixed(2)} MB)</li>)}</ul>}
     </div>
-    {message && <div role={done ? "status" : "alert"} className="card" style={{ marginBottom: "1rem" }}><p style={{ margin: 0 }}>{message}</p>{reference && <p style={{ fontWeight: 700, marginBottom: 0 }}>Application reference: {reference}</p>}</div>}
-    <button className="btn btn-primary" type="submit" disabled={busy || done} style={{ width: "100%" }}>{busy ? "Submitting securely…" : done ? "Application submitted" : "Submit eligibility application"}</button>
+    {message && <div role="alert" className="card" style={{ marginBottom: "1rem" }}><p style={{ margin: 0 }}>{message}</p></div>}
+    <button className="btn btn-primary" type="submit" disabled={busy} style={{ width: "100%" }}>{busy ? "Submitting securely…" : "Submit eligibility application"}</button>
     <p style={{ color: "var(--color-muted)", fontSize: "var(--text-xs)", marginTop: ".75rem" }}>Documents are for private eligibility review and must not be publicly accessible. Submission alone does not approve the school, create an invoice or register the domain.</p>
   </form>;
 }
