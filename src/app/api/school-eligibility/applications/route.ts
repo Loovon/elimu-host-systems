@@ -1,28 +1,208 @@
 import { NextResponse } from "next/server";
+import { bridgePost } from "@/lib/whmcs/client";
+import { validateDomain } from "@/lib/domain-validation";
 import { getSession } from "@/lib/whmcs/session";
 
-/**
- * Fail-closed boundary for the school eligibility submission workflow.
- *
- * The private DigitalOcean document-storage/review contract is being added
- * separately. Do not accept files into Next.js memory or public Vercel storage.
- * Replace this response only when the authenticated bridge upload contract,
- * private storage and application record are deployed and verified.
- */
-export async function POST() {
+export const runtime = "nodejs";
+
+const MAX_FILE_BYTES = 10 * 1024 * 1024;
+const MAX_TOTAL_BYTES = 25 * 1024 * 1024;
+const MAX_FILES = 5;
+const ALLOWED_MIME = new Set(["application/pdf", "image/jpeg", "image/png"]);
+
+type CreateApplicationData = {
+  application_reference: string;
+  status: string;
+  existing?: boolean;
+};
+
+type UploadDocumentData = { stored: boolean };
+
+type FinalizeApplicationData = {
+  application_reference: string;
+  status: string;
+};
+
+function reply(status: number, body: Record<string, unknown>) {
+  return NextResponse.json(body, {
+    status,
+    headers: { "Cache-Control": "no-store" },
+  });
+}
+
+function field(form: FormData, name: string, max: number): string | null {
+  const value = form.get(name);
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 && trimmed.length <= max ? trimmed : null;
+}
+
+export async function POST(request: Request) {
   const session = await getSession();
-  if (!session) {
-    return NextResponse.json(
-      { success: false, message: "Please sign in before submitting school documents." },
-      { status: 401, headers: { "Cache-Control": "no-store" } }
-    );
+  if (!session || !Number.isSafeInteger(session.clientId) || session.clientId <= 0) {
+    return reply(401, {
+      success: false,
+      message: "Please sign in before submitting school documents.",
+    });
   }
 
-  return NextResponse.json(
-    {
+  let form: FormData;
+  try {
+    form = await request.formData();
+  } catch {
+    return reply(400, { success: false, message: "The submitted form could not be read." });
+  }
+
+  const schoolName = field(form, "school_name", 180);
+  const registrationNumber = field(form, "registration_number", 100);
+  const schoolEmail = field(form, "school_email", 180);
+  const schoolPhone = field(form, "school_phone", 40);
+  const schoolType = field(form, "school_type", 30);
+  const county = field(form, "county", 80);
+  const contactName = field(form, "contact_name", 120);
+  const contactRole = field(form, "contact_role", 100);
+  const rawDomain = field(form, "domain", 253);
+
+  if (
+    !schoolName || !registrationNumber || !schoolEmail || !schoolPhone ||
+    !schoolType || !county || !contactName || !contactRole || !rawDomain
+  ) {
+    return reply(400, {
       success: false,
-      message: "Secure school-document submission is not yet connected to the private ElimuHost review service. No documents were stored or submitted. Please try again after the service is enabled.",
-    },
-    { status: 503, headers: { "Cache-Control": "no-store" } }
+      message: "Please complete all school and authorised-contact fields.",
+    });
+  }
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(schoolEmail)) {
+    return reply(400, { success: false, message: "Enter a valid school email address." });
+  }
+
+  if (!["public", "private", "faith_based", "other"].includes(schoolType)) {
+    return reply(400, { success: false, message: "Select a valid school category." });
+  }
+
+  const domainResult = validateDomain(rawDomain, ".sc.ke");
+  if (!domainResult.valid) {
+    return reply(400, {
+      success: false,
+      message: domainResult.error ?? "Enter a valid .sc.ke domain.",
+    });
+  }
+
+  const documents = form.getAll("documents");
+  if (
+    documents.length < 1 ||
+    documents.length > MAX_FILES ||
+    documents.some((item) => !(item instanceof File))
+  ) {
+    return reply(400, {
+      success: false,
+      message: "Upload between one and five PDF, JPG or PNG documents.",
+    });
+  }
+
+  const files = documents as File[];
+  let totalBytes = 0;
+  for (const file of files) {
+    if (file.size < 1 || file.size > MAX_FILE_BYTES) {
+      return reply(413, {
+        success: false,
+        message: "Each document must be no larger than 10 MiB.",
+      });
+    }
+    if (!ALLOWED_MIME.has(file.type.toLowerCase())) {
+      return reply(415, {
+        success: false,
+        message: "Only PDF, JPG and PNG documents are accepted.",
+      });
+    }
+    totalBytes += file.size;
+  }
+
+  if (totalBytes > MAX_TOTAL_BYTES) {
+    return reply(413, {
+      success: false,
+      message: "The total document upload cannot exceed 25 MiB.",
+    });
+  }
+
+  const created = await bridgePost<CreateApplicationData>(
+    "CreateSchoolEligibilityApplication",
+    {
+      client_id: session.clientId,
+      domain: domainResult.normalised,
+      school_name: schoolName,
+      registration_number: registrationNumber,
+      school_email: schoolEmail,
+      school_phone: schoolPhone,
+      school_type: schoolType,
+      county,
+      contact_name: contactName,
+      contact_role: contactRole,
+    }
   );
+
+  if (!created.success || !created.data.application_reference) {
+    return reply(502, {
+      success: false,
+      message: "We could not create your secure eligibility application. No documents were submitted. Please try again.",
+    });
+  }
+
+  const applicationReference = created.data.application_reference;
+
+  for (const file of files) {
+    try {
+      const bytes = Buffer.from(await file.arrayBuffer());
+      const uploaded = await bridgePost<UploadDocumentData>(
+        "UploadSchoolEligibilityDocument",
+        {
+          client_id: session.clientId,
+          application_reference: applicationReference,
+          original_filename: file.name.slice(0, 180) || "document",
+          declared_mime: file.type.toLowerCase(),
+          file_base64: bytes.toString("base64"),
+        }
+      );
+
+      if (!uploaded.success || uploaded.data.stored !== true) {
+        return reply(502, {
+          success: false,
+          message: "Your application is saved as a draft, but one or more documents could not be stored. It has not been submitted for review. Please retry.",
+          data: { application_reference: applicationReference, status: "draft" },
+        });
+      }
+    } catch {
+      return reply(502, {
+        success: false,
+        message: "Your application is saved as a draft, but a document upload failed. It has not been submitted for review. Please retry.",
+        data: { application_reference: applicationReference, status: "draft" },
+      });
+    }
+  }
+
+  const finalised = await bridgePost<FinalizeApplicationData>(
+    "FinalizeSchoolEligibilityApplication",
+    {
+      client_id: session.clientId,
+      application_reference: applicationReference,
+    }
+  );
+
+  if (!finalised.success || finalised.data.status !== "submitted") {
+    return reply(502, {
+      success: false,
+      message: "Your documents were stored securely, but the application could not be submitted for review. Please contact ElimuHost support with your application reference.",
+      data: { application_reference: applicationReference, status: "draft" },
+    });
+  }
+
+  return reply(201, {
+    success: true,
+    message: "Your school eligibility application has been submitted for review.",
+    data: {
+      application_reference: applicationReference,
+      status: finalised.data.status,
+    },
+  });
 }
