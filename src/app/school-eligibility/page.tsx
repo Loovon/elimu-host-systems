@@ -9,8 +9,6 @@ export const metadata = {
   description: "Submit school eligibility evidence for a .sc.ke domain application.",
 };
 
-export const dynamic = "force-dynamic";
-
 export default async function SchoolEligibilityPage({
   searchParams,
 }: {
