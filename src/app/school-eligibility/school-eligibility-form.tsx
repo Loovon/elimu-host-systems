@@ -35,7 +35,7 @@ export function SchoolEligibilityForm({ domain }: { domain: string }) {
       if (!reference) throw new Error("The application was submitted, but we could not retrieve its reference. Please contact ElimuHost support.");
       form.reset();
       setFiles([]);
-      router.push(`/school-eligibility/pending?reference=${encodeURIComponent(reference)}`);
+      router.push(`/school-eligibility/pending?reference=${encodeURIComponent(reference)}${result.data?.already_submitted ? "&already=1" : ""}`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "We couldn't submit your application.");
     } finally {
