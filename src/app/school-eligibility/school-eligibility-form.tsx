@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
-const MAX_FILE = 10 * 1024 * 1024;
+const MAX_FILE = 3 * 1024 * 1024;
+const MAX_TOTAL = 3 * 1024 * 1024;
 const TYPES = ["application/pdf", "image/jpeg", "image/png"];
 
 export function SchoolEligibilityForm({ domain }: { domain: string }) {
@@ -18,9 +19,9 @@ export function SchoolEligibilityForm({ domain }: { domain: string }) {
     const form = event.currentTarget;
     const data = new FormData(form);
     const total = files.reduce((n, file) => n + file.size, 0);
-    if (!files.length || files.length > 5 || total > 25 * 1024 * 1024 ||
+    if (!files.length || files.length > 5 || total > MAX_TOTAL ||
         files.some(file => file.size > MAX_FILE || !TYPES.includes(file.type))) {
-      setMessage("Attach 1–5 PDF, JPG or PNG files. Each must be 10 MB or less and the total must not exceed 25 MB.");
+      setMessage("Attach 1–5 PDF, JPG or PNG files. For now, each file and the combined upload must not exceed 3 MiB.");
       return;
     }
     data.set("domain", domain);
@@ -72,7 +73,7 @@ export function SchoolEligibilityForm({ domain }: { domain: string }) {
       </div>
       <label style={{ display: "block", padding: "1rem", border: "1px dashed var(--color-border)", borderRadius: "var(--radius-sm)" }}>
         <span style={{ display: "block", fontWeight: 600, marginBottom: ".4rem" }}>Select supporting files *</span>
-        <span style={{ display: "block", color: "var(--color-muted)", fontSize: "var(--text-xs)", marginBottom: ".5rem" }}>PDF, JPG or PNG · up to 5 files · 10 MB each · 25 MB total</span>
+        <span style={{ display: "block", color: "var(--color-muted)", fontSize: "var(--text-xs)", marginBottom: ".5rem" }}>PDF, JPG or PNG · up to 5 files · 3 MiB combined total (temporary transfer limit)</span>
         <input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={event => setFiles(Array.from(event.target.files || []))} />
       </label>
       {files.length > 0 && <ul style={{ fontSize: "var(--text-sm)", paddingLeft: "1.25rem" }}>{files.map((file, i) => <li key={i}>{file.name} ({(file.size / 1024 / 1024).toFixed(2)} MB)</li>)}</ul>}
