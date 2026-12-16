@@ -9,9 +9,6 @@ import { getSession } from "@/lib/whmcs/session";
  * Replace this response only when the authenticated bridge upload contract,
  * private storage and application record are deployed and verified.
  */
-export const runtime = "nodejs";
-export const dynamic = "force-dynamic";
-
 export async function POST() {
   const session = await getSession();
   if (!session) {
