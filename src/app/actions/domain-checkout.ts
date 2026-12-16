@@ -163,6 +163,17 @@ export async function domainCheckoutAction(
   const domain      = validation.normalised;
   const nameservers = ns3 ? [ns1, ns2, ns3] : [ns1, ns2];
 
+  // .sc.ke registrations require school eligibility evidence and an explicit
+  // Elimu approval before any invoice or Paystack payment can be created.
+  // Until the private upload/review workflow is connected, fail closed here.
+  if (extensionRaw === ".sc.ke") {
+    return {
+      errors: {},
+      general:
+        "School eligibility document submission and review are not yet available. Your .sc.ke domain has not been charged or registered. Please contact ElimuHost support while this verification process is being completed.",
+    };
+  }
+
   // ── 3. Re-check availability ───────────────────────────────────────────
   const available = await recheckAvailability(domain);
   if (!available) {
