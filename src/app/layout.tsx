@@ -1,24 +1,6 @@
 import type { Metadata } from "next";
-import { DM_Sans, Inter } from "next/font/google";
 import "./globals.css";
 import { siteConfig } from "@/lib/site-config";
-
-/* ----------------------------------------------------------------
-   Fonts — DM Sans for display/headings, Inter for body
-   ---------------------------------------------------------------- */
-const dmSans = DM_Sans({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-dm-sans",
-  display: "swap",
-});
-
-const inter = Inter({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-inter",
-  display: "swap",
-});
 
 /* ----------------------------------------------------------------
    Metadata
@@ -68,7 +50,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${dmSans.variable} ${inter.variable} h-full`}
+      className="h-full"
       suppressHydrationWarning
     >
       <head>
