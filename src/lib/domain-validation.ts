@@ -6,7 +6,7 @@
  * connection to the domain registry (see integrations.ts).
  */
 
-export const ALLOWED_EXTENSIONS = [".co.ke", ".com", ".africa", ".org", ".net"] as const;
+export const ALLOWED_EXTENSIONS = [".sc.ke", ".co.ke", ".com", ".africa", ".org", ".net"] as const;
 export type AllowedExtension = (typeof ALLOWED_EXTENSIONS)[number];
 
 export interface ValidationResult {
