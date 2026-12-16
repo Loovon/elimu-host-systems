@@ -205,3 +205,32 @@ export async function POST(request: Request) {
     },
   });
 }
+
+export async function GET(request: Request) {
+  const session = await getSession();
+  if (!session || !Number.isSafeInteger(session.clientId) || session.clientId <= 0) {
+    return reply(401, { success: false, message: "Please sign in to view this application." });
+  }
+
+  const reference = new URL(request.url).searchParams.get("reference")?.trim() ?? "";
+  if (!/^ELU-[A-F0-9]{16}$/.test(reference)) {
+    return reply(400, { success: false, message: "A valid application reference is required." });
+  }
+
+  const result = await bridgePost<{
+    application_reference: string;
+    domain: string;
+    status: string;
+    review_notes: string | null;
+    documents: Array<{ original_filename: string; mime_type: string; file_size: number; uploaded_at: string }>;
+  }>("GetSchoolEligibilityApplication", {
+    client_id: session.clientId,
+    application_reference: reference,
+  });
+
+  if (!result.success) {
+    return reply(502, { success: false, message: "We couldn't retrieve the application status. Please try again." });
+  }
+
+  return reply(200, { success: true, data: result.data });
+}
