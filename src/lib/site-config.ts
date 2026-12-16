@@ -9,7 +9,7 @@ export const siteConfig = {
   tagline: "Domains, Web Hosting & Business Email",
   description:
     "Explore domain registration, web hosting, and professional email solutions for businesses and organisations in Kenya and East Africa.",
-  url: "", // Set to the production URL when available, e.g. "https://elimuhost.co.ke"
+  url: "https://hosting.elimutso.ke",
 
   announcement: {
     // Leave message empty to hide the bar entirely.
@@ -19,12 +19,12 @@ export const siteConfig = {
   },
 
   nav: [
-    { label: "Home", href: "/" },
-    { label: "Domains", href: "/#domains" },
-    { label: "Web Hosting", href: "/#hosting" },
-    { label: "Business Email", href: "/#email" },
-    { label: "About", href: "/#about" },
-    { label: "Contact", href: "/#contact" },
+    { label: "Home", href: "https://hosting.elimutso.ke/" },
+    { label: "Domains", href: "https://hosting.elimutso.ke/#domains" },
+    { label: "Web Hosting", href: "https://hosting.elimutso.ke/#hosting" },
+    { label: "Business Email", href: "https://hosting.elimutso.ke/#email" },
+    { label: "About", href: "https://hosting.elimutso.ke/#about" },
+    { label: "Contact", href: "https://hosting.elimutso.ke/#contact" },
   ],
 
   /** Contact channels — all empty by default. Populate as services are enabled. */
@@ -37,14 +37,14 @@ export const siteConfig = {
 
   footer: {
     services: [
-      { label: "Domain Registration", href: "#domains" },
+      { label: "Domain Registration", href: "https://hosting.elimutso.ke/#domains" },
       { label: "Web Hosting", href: "/hosting" },
-      { label: "Business Email", href: "#email" },
+      { label: "Business Email", href: "https://hosting.elimutso.ke/#email" },
     ],
     company: [
-      { label: "About", href: "#about" },
+      { label: "About", href: "https://hosting.elimutso.ke/#about" },
       { label: "How It Works", href: "/#how-it-works" },
-      { label: "Contact", href: "#contact" },
+      { label: "Contact", href: "https://hosting.elimutso.ke/#contact" },
       { label: "Client Area", href: "/client-area" },
     ],
     account: [
