@@ -1,6 +1,7 @@
 import { Suspense }            from "react";
 import { redirect }            from "next/navigation";
 import { getSession }          from "@/lib/whmcs/session";
+import { bridgePost }          from "@/lib/whmcs/client";
 import { getClientsDetails, getClientsProducts, getInvoices, createSsoToken, type WhmcsClientProduct, type WhmcsInvoice } from "@/lib/whmcs/actions";
 import { whmcsUrl, whmcsRoutes } from "@/lib/integrations";
 import { Header }              from "@/components/header";
@@ -23,10 +24,18 @@ async function ClientAreaContent() {
   const session = await getSession();
   if (!session) redirect("/login");
 
-  const [detailsResult, productsResult, invoicesResult] = await Promise.all([
+  const [detailsResult, productsResult, invoicesResult, applicationsResult] = await Promise.all([
     getClientsDetails(session.clientId),
     getClientsProducts(session.clientId),
     getInvoices(session.clientId),
+    bridgePost<{ applications: Array<{
+      application_reference: string;
+      domain: string;
+      status: string;
+      review_notes: string | null;
+      created_at: string;
+      updated_at: string;
+    }> }>("GetSchoolEligibilityApplicationsForClient", { client_id: session.clientId }),
   ]);
 
   const client = detailsResult.success ? detailsResult.data : null;
@@ -82,6 +91,60 @@ async function ClientAreaContent() {
           <LogoutButton />
         </div>
       </div>
+
+      {/* School eligibility applications — persistent entry point for review tracking */}
+      <section aria-labelledby="school-applications-heading">
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: ".75rem", marginBottom: "1rem" }}>
+          <h2 id="school-applications-heading" style={{ margin: 0, fontSize: "var(--text-xl)" }}>School domain applications</h2>
+          <a href="/#domains" className="btn btn-secondary btn-sm">Apply for a domain</a>
+        </div>
+        {!applicationsResult.success ? (
+          <div className="card" style={{ padding: "1.25rem" }}>
+            <p style={{ margin: 0, color: "var(--color-muted)" }}>Your school applications could not be loaded right now. Please refresh this page shortly.</p>
+          </div>
+        ) : applicationsResult.data.applications.length === 0 ? (
+          <div className="card" style={{ padding: "1.25rem" }}>
+            <p style={{ margin: "0 0 .75rem", color: "var(--color-muted)" }}>You have no school domain applications yet. Applications you submit will appear here so you can return to their review status at any time.</p>
+            <a href="/#domains" className="btn btn-primary btn-sm">Find a .sc.ke domain</a>
+          </div>
+        ) : (
+          <div style={{ display: "grid", gap: ".75rem" }}>
+            {applicationsResult.data.applications.map((application) => {
+              const labels: Record<string, string> = {
+                submitted: "Pending review",
+                draft: "Draft — action required",
+                more_information_required: "More information required",
+                approved: "Approved",
+                rejected: "Not approved",
+              };
+              return (
+                <article key={application.application_reference} className="card" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "1rem", padding: "1rem 1.25rem" }}>
+                  <div>
+                    <p style={{ fontWeight: 700, marginBottom: ".2rem" }}>{application.domain}</p>
+                    <p style={{ color: "var(--color-muted)", fontSize: "var(--text-xs)", margin: 0 }}>
+                      Reference: {application.application_reference}
+                    </p>
+                    <p style={{ fontSize: "var(--text-sm)", margin: ".4rem 0 0" }}>
+                      Status: <strong>{labels[application.status] ?? application.status}</strong>
+                    </p>
+                    {application.review_notes && (
+                      <p style={{ fontSize: "var(--text-sm)", margin: ".4rem 0 0" }}>
+                        <strong>Review team's response:</strong> {application.review_notes}
+                      </p>
+                    )}
+                  </div>
+                  <a
+                    href={`/school-eligibility/pending?reference=${encodeURIComponent(application.application_reference)}`}
+                    className="btn btn-primary btn-sm"
+                  >
+                    View application
+                  </a>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
 
       {/* Services */}
       <div>
