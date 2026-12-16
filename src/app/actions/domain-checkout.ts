@@ -163,15 +163,29 @@ export async function domainCheckoutAction(
   const domain      = validation.normalised;
   const nameservers = ns3 ? [ns1, ns2, ns3] : [ns1, ns2];
 
-  // .sc.ke registrations require school eligibility evidence and an explicit
-  // Elimu approval before any invoice or Paystack payment can be created.
-  // Until the private upload/review workflow is connected, fail closed here.
+  // .sc.ke registrations require a bridge-authoritative approval tied to
+  // this signed-in WHMCS client and this exact domain. This check occurs
+  // before invoice creation, Paystack initialization or payment-ledger writes.
   if (extensionRaw === ".sc.ke") {
-    return {
-      errors: {},
-      general:
-        "School eligibility document submission and review are not yet available. Your .sc.ke domain has not been charged or registered. Please contact ElimuHost support while this verification process is being completed.",
-    };
+    const eligibility = await bridgePost<{
+      approved: boolean;
+      status: string;
+      application_reference?: string;
+    }>("CheckSchoolEligibilityApproval", {
+      client_id: session.clientId,
+      domain,
+    });
+
+    if (!eligibility.success || eligibility.data.approved !== true) {
+      const status = eligibility.success ? eligibility.data.status : "unavailable";
+      const message = status === "rejected"
+        ? "This school's .sc.ke eligibility application was not approved. Please contact ElimuHost support."
+        : status === "more_information_required"
+          ? "More information is required for this school's .sc.ke application. Please review the application or contact ElimuHost support."
+          : "School eligibility approval is still pending. Your .sc.ke domain has not been charged or registered.";
+
+      return { errors: {}, general: message };
+    }
   }
 
   // ── 3. Re-check availability ───────────────────────────────────────────
