@@ -45,7 +45,7 @@ export function EligibilityPendingStatus({ reference }: { reference: string }) {
     };
   }, [reference]);
 
-  const status = application?.status;
+  const status = application?.status ?? "";
   const statusLabel: Record<string, string> = {
     submitted: "Pending review",
     draft: "Draft — action required",
