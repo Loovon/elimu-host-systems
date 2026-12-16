@@ -153,6 +153,25 @@ export async function POST(request: Request) {
 
   const applicationReference = created.data.application_reference;
 
+  // A previously submitted application for this client/domain must never
+  // receive another upload attempt. Send the customer straight to its tracker.
+  if (
+    created.data.status === "submitted" ||
+    created.data.status === "approved" ||
+    created.data.status === "rejected" ||
+    created.data.status === "more_information_required"
+  ) {
+    return reply(200, {
+      success: true,
+      message: "This school domain already has an application. Its review status is shown in your pending area.",
+      data: {
+        application_reference: applicationReference,
+        status: created.data.status,
+        already_submitted: true,
+      },
+    });
+  }
+
   for (const file of files) {
     try {
       const bytes = Buffer.from(await file.arrayBuffer());
