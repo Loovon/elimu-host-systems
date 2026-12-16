@@ -3,7 +3,6 @@ import { bridgePost } from "@/lib/whmcs/client";
 import { validateDomain } from "@/lib/domain-validation";
 import { getSession } from "@/lib/whmcs/session";
 
-export const runtime = "nodejs";
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 25 * 1024 * 1024;
