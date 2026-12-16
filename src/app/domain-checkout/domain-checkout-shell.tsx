@@ -256,17 +256,33 @@ async function DomainCheckoutWithSession({
           </div>
         )}
 
-        <DomainCheckoutForm
-          domain={domain}
-          extension={extension}
-          periodYears={periodYears}
-          formattedPrice={formattedPrice}
-          registryFee={registryFee}
-          isPassThrough={isPassThrough}
-          isAuthenticated={!!session}
-          contact={contact}
-          defaultNameservers={defaultNameservers}
-        />
+        {extension === ".sc.ke" ? (
+          <div className="card">
+            <h2 style={{ fontSize: "var(--text-lg)", marginBottom: ".5rem" }}>School eligibility review required</h2>
+            <p style={{ color: "var(--color-muted)", marginBottom: "1rem" }}>
+              Before payment can be prepared for {domain}, the school's eligibility documents must be submitted and approved by ElimuHost. Checking availability and price does not reserve the domain.
+            </p>
+            <a
+              href={`/school-eligibility?domain=${encodeURIComponent(domain)}`}
+              className="btn btn-primary"
+              style={{ width: "100%", justifyContent: "center" }}
+            >
+              Submit school eligibility documents
+            </a>
+          </div>
+        ) : (
+          <DomainCheckoutForm
+            domain={domain}
+            extension={extension}
+            periodYears={periodYears}
+            formattedPrice={formattedPrice}
+            registryFee={registryFee}
+            isPassThrough={isPassThrough}
+            isAuthenticated={!!session}
+            contact={contact}
+            defaultNameservers={defaultNameservers}
+          />
+        )}
       </div>
     </section>
   );
