@@ -10,13 +10,13 @@ export const metadata = {
   description: "Track the review status of your .sc.ke school eligibility application.",
 };
 
-type Props = { searchParams: Promise<{ reference?: string }> };
+type Props = { searchParams: Promise<{ reference?: string; already?: string }> };
 
 async function PendingContent({ searchParams }: Props) {
   const session = await getSession();
   if (!session) redirect("/login?next=%2Fschool-eligibility%2Fpending");
 
-  const { reference = "" } = await searchParams;
+  const { reference = "", already = "" } = await searchParams;
   const validReference = /^ELU-[A-F0-9]{16}$/.test(reference);
 
   return (
