@@ -20,11 +20,11 @@ export const siteConfig = {
 
   nav: [
     { label: "Home", href: "/" },
-    { label: "Domains", href: "#domains" },
-    { label: "Web Hosting", href: "#hosting" },
-    { label: "Business Email", href: "#email" },
-    { label: "About", href: "#about" },
-    { label: "Contact", href: "#contact" },
+    { label: "Domains", href: "/#domains" },
+    { label: "Web Hosting", href: "/#hosting" },
+    { label: "Business Email", href: "/#email" },
+    { label: "About", href: "/#about" },
+    { label: "Contact", href: "/#contact" },
   ],
 
   /** Contact channels — all empty by default. Populate as services are enabled. */
@@ -43,7 +43,7 @@ export const siteConfig = {
     ],
     company: [
       { label: "About", href: "#about" },
-      { label: "How It Works", href: "#how-it-works" },
+      { label: "How It Works", href: "/#how-it-works" },
       { label: "Contact", href: "#contact" },
       { label: "Client Area", href: "/client-area" },
     ],
