@@ -4,8 +4,11 @@ import { validateDomain } from "@/lib/domain-validation";
 import { getSession } from "@/lib/whmcs/session";
 
 
-const MAX_FILE_BYTES = 10 * 1024 * 1024;
-const MAX_TOTAL_BYTES = 25 * 1024 * 1024;
+// Vercel's function ingress and the bridge's default PHP request limit are
+// smaller than the private storage handler's 10 MiB per-file ceiling.
+// Keep this transport-safe until direct-to-bridge uploads are implemented.
+const MAX_FILE_BYTES = 3 * 1024 * 1024;
+const MAX_TOTAL_BYTES = 3 * 1024 * 1024;
 const MAX_FILES = 5;
 const ALLOWED_MIME = new Set(["application/pdf", "image/jpeg", "image/png"]);
 
@@ -106,7 +109,7 @@ export async function POST(request: Request) {
     if (file.size < 1 || file.size > MAX_FILE_BYTES) {
       return reply(413, {
         success: false,
-        message: "Each document must be no larger than 10 MiB.",
+        message: "For now, each document must be no larger than 3 MiB so it can be transferred securely.",
       });
     }
     if (!ALLOWED_MIME.has(file.type.toLowerCase())) {
@@ -121,7 +124,7 @@ export async function POST(request: Request) {
   if (totalBytes > MAX_TOTAL_BYTES) {
     return reply(413, {
       success: false,
-      message: "The total document upload cannot exceed 25 MiB.",
+      message: "For now, the combined upload cannot exceed 3 MiB so it can be transferred securely.",
     });
   }
 
