@@ -11,6 +11,10 @@ export const metadata = {
   title: "Client Area | ElimuHost Systems",
 };
 
+// This page depends on the signed-in cookie and live WHMCS bridge responses.
+// Render it at request time rather than attempting to prerender user-specific data.
+export const instant = false;
+
 // --------------------------------------------------------------------------
 // Auth guard + data fetch
 // --------------------------------------------------------------------------
