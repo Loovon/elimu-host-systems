@@ -93,17 +93,16 @@ export async function POST(request: Request) {
 
   const documents = form.getAll("documents");
   if (
-    documents.length < 1 ||
     documents.length > MAX_FILES ||
     documents.some((item) => !(item instanceof File))
   ) {
     return reply(400, {
       success: false,
-      message: "Upload between one and five PDF, JPG or PNG documents.",
+      message: "Please check your files and try again.",
     });
   }
 
-  const files = documents as File[];
+  const files = documents.filter((item): item is File => item instanceof File && item.size > 0);
   let totalBytes = 0;
   for (const file of files) {
     if (file.size < 1 || file.size > MAX_FILE_BYTES) {
@@ -202,6 +201,8 @@ export async function POST(request: Request) {
     }
   }
 
+  // An application without uploaded files is still a valid submission.
+  // Any evidence can be requested by the review team during assessment.
   const finalised = await bridgePost<FinalizeApplicationData>(
     "FinalizeSchoolEligibilityApplication",
     {
