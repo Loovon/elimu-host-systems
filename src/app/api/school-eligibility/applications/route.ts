@@ -60,6 +60,7 @@ export async function POST(request: Request) {
   const schoolEmail = field(form, "school_email", 180);
   const schoolPhone = field(form, "school_phone", 40);
   const schoolType = field(form, "school_type", 30);
+  const schoolPackage = field(form, "package", 20);
   const county = field(form, "county", 80);
   const contactName = field(form, "contact_name", 120);
   const contactRole = field(form, "contact_role", 100);
@@ -137,6 +138,7 @@ export async function POST(request: Request) {
       school_email: schoolEmail,
       school_phone: schoolPhone,
       school_type: schoolType,
+      package: schoolPackage && ["core", "growth", "excellence"].includes(schoolPackage) ? schoolPackage : null,
       county,
       contact_name: contactName,
       contact_role: contactRole,
