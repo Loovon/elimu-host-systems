@@ -11,7 +11,7 @@ export const metadata = {
   description: "Sign in to your ElimuHost account to manage your services and invoices.",
 };
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
+export default function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   return (
     <>
       <Header />
@@ -24,7 +24,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
               <a href="/register">Create an account</a>
             </p>
             <Suspense fallback={<p style={{ color: "var(--color-muted)" }}>Loading…</p>}>
-              <LoginPageContent next={(await searchParams).next} />
+              <LoginPageContent searchParams={searchParams} />
             </Suspense>
           </div>
         </section>
@@ -34,8 +34,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   );
 }
 
-async function LoginPageContent({ next }: { next?: string }) {
-  const session = await getSession();
+async function LoginPageContent({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
+  const { next } = await searchParams;\n  const session = await getSession();
   if (session) redirect("/client-area");
   const whmcsLoginUrl = whmcsUrl(whmcsRoutes.clientArea);
   return <LoginForm whmcsLoginUrl={whmcsLoginUrl} next={next} />;
