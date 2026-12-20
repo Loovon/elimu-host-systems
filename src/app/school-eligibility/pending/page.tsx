@@ -16,7 +16,7 @@ async function PendingContent({ searchParams }: Props) {
   const session = await getSession();
   if (!session) redirect("/login?next=%2Fschool-eligibility%2Fpending");
 
-  const { reference = "", already = "" } = await searchParams;
+  const { reference = "" } = await searchParams;
   const validReference = /^ELU-[A-F0-9]{16}$/.test(reference);
 
   return (
@@ -26,7 +26,7 @@ async function PendingContent({ searchParams }: Props) {
         <div className="container" style={{ maxWidth: 760 }}>
           <h1 style={{ marginBottom: ".5rem" }}>School eligibility application</h1>
           <p style={{ color: "var(--color-muted)", marginBottom: "1.5rem" }}>
-            Keep this page to follow your school's .sc.ke eligibility review and receive the review team's decision.
+            Keep this page to follow your school&apos;s .sc.ke eligibility review and receive the review team&apos;s decision.
           </p>
           {validReference ? (
             <EligibilityPendingStatus reference={reference} />
