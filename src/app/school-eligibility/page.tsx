@@ -66,7 +66,7 @@ async function SchoolEligibilityContent({ searchParams }: SchoolEligibilityPageP
                 <p style={{ color: "var(--color-muted)", fontSize: "var(--text-xs)", marginBottom: ".25rem" }}>DOMAIN APPLICATION</p>
                 <p style={{ fontWeight: 700, fontSize: "var(--text-xl)", margin: 0 }}>{validation.normalised}</p>
               </div>
-              <SchoolEligibilityForm domain={validation.normalised} sector={sector} packageName={selectedPackage} />
+              <SchoolEligibilityForm domain={validation.normalised} sector={sector} />
             </>
           )}
         </div>
