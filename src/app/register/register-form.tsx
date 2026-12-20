@@ -9,7 +9,7 @@ function field(errors: RegisterState["errors"], name: string) {
   return errors.find((e) => e.field === name)?.message;
 }
 
-export function RegisterForm() {
+export function RegisterForm({ next }: { next?: string }) {
   const [state, action, pending] = useActionState(registerAction, initial);
 
   const ids = {
@@ -28,6 +28,7 @@ export function RegisterForm() {
 
   return (
     <form action={action} noValidate>
+      <input type="hidden" name="next" value={next || ""} />
       {/* General server error */}
       {state.general && (
         <div role="alert" style={{ marginBottom: "1.25rem", padding: "0.875rem 1rem", borderRadius: "var(--radius-sm)", border: "1px solid #C0392B", backgroundColor: "rgba(192,57,43,0.06)", fontSize: "var(--text-sm)", color: "#C0392B" }}>
