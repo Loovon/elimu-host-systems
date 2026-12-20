@@ -30,7 +30,7 @@ function SchoolEligibilityFallback() {
 }
 
 async function SchoolEligibilityContent({ searchParams }: SchoolEligibilityPageProps) {
-  const { domain: raw = "" } = await searchParams;
+  const { domain: raw = "", sector = "public", package: selectedPackage = "growth" } = await searchParams;
   const validation = validateDomain(raw, ".sc.ke");
   const session = await getSession();
 
@@ -42,12 +42,12 @@ async function SchoolEligibilityContent({ searchParams }: SchoolEligibilityPageP
           <a href="/#domains" className="btn btn-ghost btn-sm" style={{ marginBottom: "1rem" }}>← Back to domain search</a>
           <h1 style={{ marginBottom: ".5rem" }}>School eligibility verification</h1>
           <p style={{ color: "var(--color-muted)", marginBottom: "1.5rem" }}>
-            .sc.ke domains are intended for eligible schools. Submit the school's legal details and supporting evidence so ElimuHost can review the application before registration checkout.
+            .sc.ke domains are intended for eligible schools. Submit your school's details so ElimuHost can review the application before registration checkout.
           </p>
           {!validation.valid ? (
             <div className="card">
               <h2 style={{ fontSize: "var(--text-lg)" }}>Choose your .sc.ke domain first</h2>
-              <p>Search for the domain you want, then return here to attach the school's eligibility documents.</p>
+              <p>Search for the domain you want, then return here to continue your school's application.</p>
               <a href="/#domains" className="btn btn-primary">Search .sc.ke domains</a>
             </div>
           ) : !session ? (
@@ -56,7 +56,7 @@ async function SchoolEligibilityContent({ searchParams }: SchoolEligibilityPageP
               <p>Your application will be linked to your ElimuHost account.</p>
               <div style={{ display: "flex", gap: ".75rem", flexWrap: "wrap" }}>
                 <a className="btn btn-primary" href={`/login?next=${encodeURIComponent(`/school-eligibility?domain=${validation.normalised}`)}`}>Sign in</a>
-                <a className="btn btn-secondary" href={`/register?next=${encodeURIComponent(`/school-eligibility?domain=${validation.normalised}`)}`}>Create account</a>
+                <a className="btn btn-secondary" href={`/register?next=${encodeURIComponent(`/school-eligibility?domain=${validation.normalised}&sector=${sector}&package=${selectedPackage}`)}`}>Create account</a>
               </div>
             </div>
           ) : (
@@ -65,7 +65,7 @@ async function SchoolEligibilityContent({ searchParams }: SchoolEligibilityPageP
                 <p style={{ color: "var(--color-muted)", fontSize: "var(--text-xs)", marginBottom: ".25rem" }}>DOMAIN APPLICATION</p>
                 <p style={{ fontWeight: 700, fontSize: "var(--text-xl)", margin: 0 }}>{validation.normalised}</p>
               </div>
-              <SchoolEligibilityForm domain={validation.normalised} />
+              <SchoolEligibilityForm domain={validation.normalised} sector={sector} packageName={selectedPackage} />
             </>
           )}
         </div>
