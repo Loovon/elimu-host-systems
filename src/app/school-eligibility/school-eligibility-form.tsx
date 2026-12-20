@@ -19,9 +19,9 @@ export function SchoolEligibilityForm({ domain }: { domain: string }) {
     const form = event.currentTarget;
     const data = new FormData(form);
     const total = files.reduce((n, file) => n + file.size, 0);
-    if (!files.length || files.length > 5 || total > MAX_TOTAL ||
+    if (files.length > 5 || total > MAX_TOTAL ||
         files.some(file => file.size > MAX_FILE || !TYPES.includes(file.type))) {
-      setMessage("Attach 1–5 PDF, JPG or PNG files. For now, each file and the combined upload must not exceed 3 MiB.");
+      setMessage("Please check your files. Use up to five PDF, JPG or PNG files, with a combined size no greater than 3 MiB.");
       return;
     }
     data.set("domain", domain);
@@ -66,13 +66,13 @@ export function SchoolEligibilityForm({ domain }: { domain: string }) {
       </div>
     </div>
     <div className="card" style={{ marginBottom: "1rem" }}>
-      <h2 style={{ fontSize: "var(--text-lg)" }}>Eligibility documents</h2>
-      <p style={{ color: "var(--color-muted)", fontSize: "var(--text-sm)" }}>Attach proof of the school's registration or official recognition. ElimuHost may request additional evidence during review.</p>
+      <h2 style={{ fontSize: "var(--text-lg)" }}>Supporting documents</h2>
+      <p style={{ color: "var(--color-muted)", fontSize: "var(--text-sm)" }}>You can add documents related to your school's registration or official recognition.</p>
       <div role="note" style={{ padding: ".85rem", border: "1px solid var(--color-border)", borderRadius: "var(--radius-sm)", marginBottom: "1rem", fontSize: "var(--text-sm)" }}>
         <strong>Important:</strong> This is an initial evidence checklist. The final .sc.ke document requirements remain subject to KeNIC confirmation.
       </div>
       <label style={{ display: "block", padding: "1rem", border: "1px dashed var(--color-border)", borderRadius: "var(--radius-sm)" }}>
-        <span style={{ display: "block", fontWeight: 600, marginBottom: ".4rem" }}>Select supporting files *</span>
+        <span style={{ display: "block", fontWeight: 600, marginBottom: ".4rem" }}>Select files</span>
         <span style={{ display: "block", color: "var(--color-muted)", fontSize: "var(--text-xs)", marginBottom: ".5rem" }}>PDF, JPG or PNG · up to 5 files · 3 MiB combined total (temporary transfer limit)</span>
         <input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={event => setFiles(Array.from(event.target.files || []))} />
       </label>
@@ -80,6 +80,6 @@ export function SchoolEligibilityForm({ domain }: { domain: string }) {
     </div>
     {message && <div role="alert" className="card" style={{ marginBottom: "1rem" }}><p style={{ margin: 0 }}>{message}</p></div>}
     <button className="btn btn-primary" type="submit" disabled={busy} style={{ width: "100%" }}>{busy ? "Submitting securely…" : "Submit eligibility application"}</button>
-    <p style={{ color: "var(--color-muted)", fontSize: "var(--text-xs)", marginTop: ".75rem" }}>Documents are for private eligibility review and must not be publicly accessible. Submission alone does not approve the school, create an invoice or register the domain.</p>
+    <p style={{ color: "var(--color-muted)", fontSize: "var(--text-xs)", marginTop: ".75rem" }}>Any files you provide are kept for private eligibility review. Submission alone does not approve the school, create an invoice or register the domain.</p>
   </form>;
 }
