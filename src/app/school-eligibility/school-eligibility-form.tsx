@@ -68,7 +68,7 @@ export function SchoolEligibilityForm({ domain, sector }: { domain: string; sect
     </div>
     <div className="card" style={{ marginBottom: "1rem" }}>
       <h2 style={{ fontSize: "var(--text-lg)" }}>Supporting documents</h2>
-      <p style={{ color: "var(--color-muted)", fontSize: "var(--text-sm)" }}>Upload documents related to your school's registration or official recognition.</p>
+      <p style={{ color: "var(--color-muted)", fontSize: "var(--text-sm)" }}>Upload documents related to your school&apos;s registration or official recognition.</p>
       <div role="note" style={{ padding: ".85rem", border: "1px solid var(--color-border)", borderRadius: "var(--radius-sm)", marginBottom: "1rem", fontSize: "var(--text-sm)" }}>
         <strong>Important:</strong> This is an initial evidence checklist. The final .sc.ke document requirements remain subject to KeNIC confirmation.
       </div>
