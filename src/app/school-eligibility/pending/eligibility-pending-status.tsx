@@ -17,7 +17,7 @@ export function EligibilityPendingStatus({ reference }: { reference: string }) {
 
   useEffect(() => {
     let active = true;
-    let timer: ReturnType<typeof setInterval>;
+    const timer: ReturnType<typeof setInterval>;
 
     async function refresh() {
       try {
