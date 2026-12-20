@@ -1,5 +1,6 @@
 import { Suspense }            from "react";
 import { redirect }            from "next/navigation";
+import { connection }          from "next/server";
 import { getSession }          from "@/lib/whmcs/session";
 import { bridgePost }          from "@/lib/whmcs/client";
 import { getClientsDetails, getClientsProducts, getInvoices, createSsoToken, type WhmcsClientProduct, type WhmcsInvoice } from "@/lib/whmcs/actions";
@@ -13,14 +14,15 @@ export const metadata = {
 };
 
 // This page depends on the signed-in cookie and live WHMCS bridge responses.
-// Render it at request time rather than attempting to prerender user-specific data.
-export const instant = false;
+// connection() below opts this request-specific subtree out of prerendering.
 
 // --------------------------------------------------------------------------
 // Auth guard + data fetch
 // --------------------------------------------------------------------------
 
 async function ClientAreaContent() {
+  // Ensure session reads and bridge fetches happen only for an incoming request.
+  await connection();
   const session = await getSession();
   if (!session) redirect("/login");
 
