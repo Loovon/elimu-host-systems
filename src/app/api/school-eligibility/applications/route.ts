@@ -138,7 +138,7 @@ export async function POST(request: Request) {
       school_email: schoolEmail,
       school_phone: schoolPhone,
       school_type: schoolType,
-      package: schoolPackage && ["core", "growth", "excellence"].includes(schoolPackage) ? schoolPackage : null,
+      ...(schoolPackage && ["core", "growth", "excellence"].includes(schoolPackage) ? { package: schoolPackage } : {}),
       county,
       contact_name: contactName,
       contact_role: contactRole,
