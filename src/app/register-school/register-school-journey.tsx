@@ -4,11 +4,8 @@ import {useRouter} from "next/navigation";
 import {validateDomain} from "@/lib/domain-validation";
 type Sector="public"|"private";
 const packages=[{id:"core",name:"Core",price:"KSh 35,000"},{id:"growth",name:"Growth",price:"KSh 50,000"},{id:"excellence",name:"Excellence",price:"KSh 75,000"}];
-export function RegisterSchoolJourney({searchParams}:{searchParams:Promise<{sector?:string;package?:string}>}){
- const [sector,setSector]=useState<Sector>("public"),[pkg,setPkg]=useState("growth"),[domain,setDomain]=useState(""),[error,setError]=useState("");
- const [initial,setInitial]=useState(false);
- // Query values are read by the server wrapper through a promise; keep the UI defaults stable
- void searchParams; void initial; void setInitial;
+export function RegisterSchoolJourney({initialSector,initialPackage}:{initialSector?:string;initialPackage?:string}){
+ const [sector,setSector]=useState<Sector>(initialSector==="private"?"private":"public"),[pkg,setPkg]=useState(packages.some(item=>item.id===initialPackage)?initialPackage!:"growth"),[domain,setDomain]=useState(""),[error,setError]=useState("");
  const router=useRouter();
  function submit(e:React.FormEvent<HTMLFormElement>){e.preventDefault();const checked=validateDomain(domain,".sc.ke");if(!checked.valid){setError(checked.error||"Enter a valid school domain.");return;}setError("");const target="/school-eligibility?domain="+encodeURIComponent(checked.normalised)+"&sector="+sector+"&package="+pkg;router.push(target);}
  return <section className="section" style={{background:"var(--color-bg)"}}><div className="container" style={{maxWidth:820}}>
