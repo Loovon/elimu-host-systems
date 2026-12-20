@@ -6,7 +6,7 @@
 
 export const siteConfig = {
   name: "ElimuHost Systems",
-  tagline: "Domains, Web Hosting & Business Email",
+  tagline: "A digital home for every school.",
   description:
     "Explore domain registration, web hosting, and professional email solutions for businesses and organisations in Kenya and East Africa.",
   url: "https://hosting.elimutso.ke",
@@ -19,11 +19,10 @@ export const siteConfig = {
   },
 
   nav: [
-    { label: "Home", href: "https://hosting.elimutso.ke/" },
-    { label: "Domains", href: "https://hosting.elimutso.ke/#domains" },
-    { label: "Web Hosting", href: "https://hosting.elimutso.ke/#hosting" },
-    { label: "Business Email", href: "https://hosting.elimutso.ke/#email" },
-    { label: "About", href: "https://hosting.elimutso.ke/#about" },
+    { label: "For schools", href: "https://hosting.elimutso.ke/#packages" },
+    { label: "How it works", href: "https://hosting.elimutso.ke/#how-it-works" },
+    { label: "Packages", href: "https://hosting.elimutso.ke/packages" },
+    { label: "Other services", href: "https://hosting.elimutso.ke/hosting" },
     { label: "Contact", href: "https://hosting.elimutso.ke/#contact" },
   ],
 
