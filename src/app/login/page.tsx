@@ -35,7 +35,8 @@ export default function LoginPage({ searchParams }: { searchParams: Promise<{ ne
 }
 
 async function LoginPageContent({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
-  const { next } = await searchParams;\n  const session = await getSession();
+  const { next } = await searchParams;
+  const session = await getSession();
   if (session) redirect("/client-area");
   const whmcsLoginUrl = whmcsUrl(whmcsRoutes.clientArea);
   return <LoginForm whmcsLoginUrl={whmcsLoginUrl} next={next} />;
