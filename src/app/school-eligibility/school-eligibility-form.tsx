@@ -24,7 +24,8 @@ export function SchoolEligibilityForm({ domain, sector }: { domain: string; sect
       setMessage("Please check your files. Use up to five PDF, JPG or PNG files, with a combined size no greater than 3 MiB.");
       return;
     }
-    data.set("domain", domain);\n    data.set("school_type", sector === "private" ? "private" : "public");\n    data.set("package", packageName);
+    data.set("domain", domain);
+    data.set("school_type", sector === "private" ? "private" : "public");
     files.forEach(file => data.append("documents", file));
     setBusy(true);
     try {
