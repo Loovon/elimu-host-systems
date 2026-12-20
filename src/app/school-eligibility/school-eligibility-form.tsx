@@ -7,7 +7,7 @@ const MAX_FILE = 3 * 1024 * 1024;
 const MAX_TOTAL = 3 * 1024 * 1024;
 const TYPES = ["application/pdf", "image/jpeg", "image/png"];
 
-export function SchoolEligibilityForm({ domain, sector, packageName }: { domain: string; sector: string; packageName: string }) {
+export function SchoolEligibilityForm({ domain, sector }: { domain: string; sector: string }) {
   const router = useRouter();
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
