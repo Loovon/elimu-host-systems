@@ -10,7 +10,7 @@ export const metadata = {
   description: "Create your ElimuHost account to order hosting, domains, and business email.",
 };
 
-export default async function RegisterPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
+export default function RegisterPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   return (
     <>
       <Header />
@@ -23,7 +23,7 @@ export default async function RegisterPage({ searchParams }: { searchParams: Pro
               <a href="/login">Sign in</a>
             </p>
             <Suspense>
-              <RegisterPageContent next={(await searchParams).next} />
+              <RegisterPageContent searchParams={searchParams} />
             </Suspense>
           </div>
         </section>
@@ -33,7 +33,8 @@ export default async function RegisterPage({ searchParams }: { searchParams: Pro
   );
 }
 
-async function RegisterPageContent({ next }: { next?: string }) {
+async function RegisterPageContent({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
+  const { next } = await searchParams;
   const session = await getSession();
   if (session) redirect("/client-area");
   return <RegisterForm next={next} />;
