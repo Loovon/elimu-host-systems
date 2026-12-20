@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
 import { getSession } from "@/lib/whmcs/session";
@@ -11,7 +12,7 @@ export const metadata = {
 };
 
 type SchoolEligibilityPageProps = {
-  searchParams: Promise<{ domain?: string }>;
+  searchParams: Promise<{ domain?: string; sector?: string; package?: string }>;
 };
 
 function SchoolEligibilityFallback() {
@@ -39,23 +40,23 @@ async function SchoolEligibilityContent({ searchParams }: SchoolEligibilityPageP
       <Header />
       <main id="main-content" className="section" style={{ backgroundColor: "var(--color-bg)" }}>
         <div className="container" style={{ maxWidth: 760 }}>
-          <a href="/#domains" className="btn btn-ghost btn-sm" style={{ marginBottom: "1rem" }}>← Back to domain search</a>
+          <Link href="/#domains" className="btn btn-ghost btn-sm" style={{ marginBottom: "1rem" }}>← Back to domain search</Link>
           <h1 style={{ marginBottom: ".5rem" }}>School eligibility verification</h1>
           <p style={{ color: "var(--color-muted)", marginBottom: "1.5rem" }}>
-            .sc.ke domains are intended for eligible schools. Submit your school's details so ElimuHost can review the application before registration checkout.
+            .sc.ke domains are intended for eligible schools. Submit your school&apos;s details so ElimuHost can review the application before registration checkout.
           </p>
           {!validation.valid ? (
             <div className="card">
               <h2 style={{ fontSize: "var(--text-lg)" }}>Choose your .sc.ke domain first</h2>
-              <p>Search for the domain you want, then return here to continue your school's application.</p>
-              <a href="/#domains" className="btn btn-primary">Search .sc.ke domains</a>
+              <p>Search for the domain you want, then return here to continue your school&apos;s application.</p>
+              <Link href="/#domains" className="btn btn-primary">Search .sc.ke domains</Link>
             </div>
           ) : !session ? (
             <div className="card">
               <h2 style={{ fontSize: "var(--text-lg)" }}>Sign in to submit documents</h2>
               <p>Your application will be linked to your ElimuHost account.</p>
               <div style={{ display: "flex", gap: ".75rem", flexWrap: "wrap" }}>
-                <a className="btn btn-primary" href={`/login?next=${encodeURIComponent(`/school-eligibility?domain=${validation.normalised}`)}`}>Sign in</a>
+                <a className="btn btn-primary" href={`/login?next=${encodeURIComponent(`/school-eligibility?domain=${validation.normalised}&sector=${sector}&package=${selectedPackage}`)}`}>Sign in</a>
                 <a className="btn btn-secondary" href={`/register?next=${encodeURIComponent(`/school-eligibility?domain=${validation.normalised}&sector=${sector}&package=${selectedPackage}`)}`}>Create account</a>
               </div>
             </div>
