@@ -19,6 +19,8 @@ export async function registerAction(
   formData: FormData
 ): Promise<RegisterState> {
   const get = (k: string) => String(formData.get(k) ?? "");
+  const requestedNext = get("next");
+  const nextPath = requestedNext.startsWith("/") && !requestedNext.startsWith("//") && !requestedNext.includes("\\") ? requestedNext : "/client-area";
 
   const input: RegisterInput = {
     firstname:   get("firstname"),
@@ -67,7 +69,7 @@ export async function registerAction(
     return { errors: [], general: "Account created. Please log in to continue." };
   }
 
-  redirect("/client-area");
+  redirect(nextPath);
 }
 
 // ---------------------------------------------------------------------------
@@ -84,6 +86,8 @@ export async function loginAction(
   _prev: LoginState,
   formData: FormData
 ): Promise<LoginState> {
+  const requestedNext = String(formData.get("next") ?? "");
+  const nextPath = requestedNext.startsWith("/") && !requestedNext.startsWith("//") && !requestedNext.includes("\\") ? requestedNext : "/client-area";
   const email    = String(formData.get("email")    ?? "");
   const password = String(formData.get("password") ?? "");
 
@@ -108,7 +112,7 @@ export async function loginAction(
     };
   }
 
-  redirect("/client-area");
+  redirect(nextPath);
 }
 
 // ---------------------------------------------------------------------------
