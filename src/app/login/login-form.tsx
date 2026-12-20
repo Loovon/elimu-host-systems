@@ -9,7 +9,7 @@ function field(errors: LoginState["errors"], name: string) {
   return errors.find((e) => e.field === name)?.message;
 }
 
-export function LoginForm({ whmcsLoginUrl }: { whmcsLoginUrl: string | null }) {
+export function LoginForm({ whmcsLoginUrl, next }: { whmcsLoginUrl: string | null; next?: string }) {
   const [state, action, pending] = useActionState(loginAction, initial);
 
   const emailId    = useId();
@@ -40,6 +40,7 @@ export function LoginForm({ whmcsLoginUrl }: { whmcsLoginUrl: string | null }) {
 
   return (
     <form action={action} noValidate>
+      <input type="hidden" name="next" value={next || ""} />
       {state.general && (
         <div role="alert" style={{ marginBottom: "1.25rem", padding: "0.875rem 1rem", borderRadius: "var(--radius-sm)", border: "1px solid #C0392B", backgroundColor: "rgba(192,57,43,0.06)", fontSize: "var(--text-sm)", color: "#C0392B" }}>
           {state.general}

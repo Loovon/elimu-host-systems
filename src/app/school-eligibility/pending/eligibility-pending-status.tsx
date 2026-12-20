@@ -17,7 +17,7 @@ export function EligibilityPendingStatus({ reference }: { reference: string }) {
 
   useEffect(() => {
     let active = true;
-    let timer: ReturnType<typeof setInterval> | undefined;
+    const timer: ReturnType<typeof setInterval>;
 
     async function refresh() {
       try {
@@ -69,7 +69,7 @@ export function EligibilityPendingStatus({ reference }: { reference: string }) {
             <span style={{ color: "var(--color-muted)", fontSize: "var(--text-sm)" }}>{application.domain}</span>
           </div>
           {status === "submitted" && (
-            <p>Your documents have been received securely. The ElimuHost review team will assess them and update this page when a decision is recorded. This is not domain registration approval and no invoice has been created.</p>
+            <p>Your application has been received. The ElimuHost review team will assess the details and update this page when a decision is recorded. Further information may be requested during review. This is not domain registration approval and no invoice has been created.</p>
           )}
           {status === "draft" && (
             <p>Your application is saved as a draft and has not yet entered review. Please contact ElimuHost support and quote the reference above.</p>
@@ -77,7 +77,7 @@ export function EligibilityPendingStatus({ reference }: { reference: string }) {
           {status === "more_information_required" && (
             <div>
               <p>The review team needs additional information before it can complete the assessment.</p>
-              {application.review_notes && <p><strong>Review team's note:</strong> {application.review_notes}</p>}
+              {application.review_notes && <p><strong>Review team&apos;s note:</strong> {application.review_notes}</p>}
               <p>Please contact ElimuHost support quoting your application reference.</p>
             </div>
           )}
@@ -88,7 +88,7 @@ export function EligibilityPendingStatus({ reference }: { reference: string }) {
             <p>Your school eligibility application was not approved. Please contact ElimuHost support quoting your application reference for clarification.</p>
           )}
           <p style={{ color: "var(--color-muted)", fontSize: "var(--text-xs)" }}>This page checks for status updates automatically every 30 seconds while it remains open.</p>
-          <h2 style={{ fontSize: "var(--text-base)", marginTop: "1.25rem" }}>Submitted documents</h2>
+          {application.documents.length > 0 && <h2 style={{ fontSize: "var(--text-base)", marginTop: "1.25rem" }}>Submitted documents</h2>}
           <ul style={{ paddingLeft: "1.25rem", fontSize: "var(--text-sm)" }}>
             {application.documents.map((doc, index) => <li key={index}>{doc.original_filename}</li>)}
           </ul>

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense }            from "react";
 import { redirect }            from "next/navigation";
 import { connection }          from "next/server";
@@ -98,7 +99,7 @@ async function ClientAreaContent() {
       <section aria-labelledby="school-applications-heading">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: ".75rem", marginBottom: "1rem" }}>
           <h2 id="school-applications-heading" style={{ margin: 0, fontSize: "var(--text-xl)" }}>School domain applications</h2>
-          <a href="/#domains" className="btn btn-secondary btn-sm">Apply for a domain</a>
+          <Link href="/#domains" className="btn btn-secondary btn-sm">Apply for a domain</Link>
         </div>
         {!applicationsResult.success ? (
           <div className="card" style={{ padding: "1.25rem" }}>
@@ -107,7 +108,7 @@ async function ClientAreaContent() {
         ) : applicationsResult.data.applications.length === 0 ? (
           <div className="card" style={{ padding: "1.25rem" }}>
             <p style={{ margin: "0 0 .75rem", color: "var(--color-muted)" }}>You have no school domain applications yet. Applications you submit will appear here so you can return to their review status at any time.</p>
-            <a href="/#domains" className="btn btn-primary btn-sm">Find a .sc.ke domain</a>
+            <Link href="/#domains" className="btn btn-primary btn-sm">Find a .sc.ke domain</Link>
           </div>
         ) : (
           <div style={{ display: "grid", gap: ".75rem" }}>
@@ -131,7 +132,7 @@ async function ClientAreaContent() {
                     </p>
                     {application.review_notes && (
                       <p style={{ fontSize: "var(--text-sm)", margin: ".4rem 0 0" }}>
-                        <strong>Review team's response:</strong> {application.review_notes}
+                        <strong>Review team&apos;s response:</strong> {application.review_notes}
                       </p>
                     )}
                   </div>
