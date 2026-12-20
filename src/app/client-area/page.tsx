@@ -132,7 +132,7 @@ async function ClientAreaContent() {
                     </p>
                     {application.review_notes && (
                       <p style={{ fontSize: "var(--text-sm)", margin: ".4rem 0 0" }}>
-                        <strong>Review team's response:</strong> {application.review_notes}
+                        <strong>Review team&apos;s response:</strong> {application.review_notes}
                       </p>
                     )}
                   </div>
