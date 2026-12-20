@@ -17,7 +17,7 @@ export function EligibilityPendingStatus({ reference }: { reference: string }) {
 
   useEffect(() => {
     let active = true;
-    let timer: ReturnType<typeof setInterval> | undefined;
+    let timer: ReturnType<typeof setInterval>;
 
     async function refresh() {
       try {
@@ -77,7 +77,7 @@ export function EligibilityPendingStatus({ reference }: { reference: string }) {
           {status === "more_information_required" && (
             <div>
               <p>The review team needs additional information before it can complete the assessment.</p>
-              {application.review_notes && <p><strong>Review team's note:</strong> {application.review_notes}</p>}
+              {application.review_notes && <p><strong>Review team&apos;s note:</strong> {application.review_notes}</p>}
               <p>Please contact ElimuHost support quoting your application reference.</p>
             </div>
           )}
