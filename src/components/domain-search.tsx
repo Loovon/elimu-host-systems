@@ -372,18 +372,11 @@ export function DomainSearch() {
                 }}
               >
                 <p style={{ fontWeight: 700, marginBottom: "0.375rem" }}>
-                  School eligibility documents required
+                  For recognised schools
                 </p>
-                <p style={{ fontSize: "var(--text-sm)", color: "var(--color-muted)", marginBottom: "0.5rem" }}>
-                  The .sc.ke category is intended for eligible schools. Proof of
-                  school registration or recognition is an expected supporting
-                  document; KeNIC is still confirming the final document checklist.
-                </p>
-                <p style={{ fontSize: "var(--text-sm)", marginBottom: 0 }}>
-                  Secure document upload and Elimu review are being connected.
-                  Domain availability and pricing can be checked now, but checkout
-                  and registration will remain blocked until the documents have
-                  been submitted and approved.
+                <p style={{ fontSize: "var(--text-sm)", color: "var(--color-muted)", marginBottom: 0 }}>
+                  The .sc.ke address is intended for eligible schools. ElimuHost
+                  will guide your school through the review and registration process.
                 </p>
               </div>
             )}
