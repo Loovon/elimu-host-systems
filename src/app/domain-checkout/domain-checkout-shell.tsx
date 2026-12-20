@@ -260,7 +260,7 @@ async function DomainCheckoutWithSession({
           <div className="card">
             <h2 style={{ fontSize: "var(--text-lg)", marginBottom: ".5rem" }}>School eligibility review required</h2>
             <p style={{ color: "var(--color-muted)", marginBottom: "1rem" }}>
-              Before payment can be prepared for {domain}, the school's eligibility documents must be submitted and approved by ElimuHost. Checking availability and price does not reserve the domain.
+              Before payment can be prepared for {domain}, the school&apos;s eligibility documents must be submitted and approved by ElimuHost. Checking availability and price does not reserve the domain.
             </p>
             <a
               href={`/school-eligibility?domain=${encodeURIComponent(domain)}`}
