@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
@@ -34,7 +35,7 @@ async function PendingContent({ searchParams }: Props) {
             <div className="card">
               <h2 style={{ fontSize: "var(--text-lg)" }}>Application reference not found</h2>
               <p>Open this page using the application link provided after submission, or contact ElimuHost support.</p>
-              <a className="btn btn-primary" href="/client-area">Go to client area</a>
+              <Link className="btn btn-primary" href="/client-area">Go to client area</Link>
             </div>
           )}
         </div>
