@@ -91,7 +91,8 @@ export async function POST(request:Request) {
     const notification=await bridgePost<{sent:boolean;status:string}>("NotifySchoolEligibilityApplication",{client_id:session.clientId,application_reference:applicationReference});
     return reply(502,{success:false,message:"Your application is submitted, but online payment needs a valid email and KES WHMCS account. Contact ElimuHost with your application reference.",data:{application_reference:applicationReference,status,payment_status:"pending",notification_status:notification.success&&notification.data.sent?"sent":"pending"}});
   }
-  let invoiceId=Number(currentPlan.data.invoice_id||0);
+  // The plan lookup can legitimately return 404 before the recovery save; in that case no prior invoice exists.
+  let invoiceId=currentPlan.success ? Number(currentPlan.data.invoice_id||0) : 0;
   let invoiceCheck=invoiceId>0?await getInvoice(invoiceId):null;
   if(!invoiceCheck||!invoiceCheck.success||Number(invoiceCheck.data.userid)!==session.clientId||
      !["Unpaid","Overdue"].includes(invoiceCheck.data.status)||subunits(invoiceCheck.data.balance)<=0) {
