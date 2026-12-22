@@ -30,11 +30,12 @@ export async function GET(request: NextRequest) {
 
   try {
     const paymentResult = await getPaystackPayment(reference);
-    if (
-      paymentResult.success &&
-      paymentResult.data.payment_type === "domain_registration"
-    ) {
-      statusPath = "/domain-checkout/confirmation";
+    if (paymentResult.success) {
+      if (paymentResult.data.payment_type === "domain_registration") {
+        statusPath = "/domain-checkout/confirmation";
+      } else if (paymentResult.data.payment_type === "tso") {
+        statusPath = "/school-eligibility/payment-status";
+      }
     }
   } catch {
     // Fall through to generic status page on error
