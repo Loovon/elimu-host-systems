@@ -32,7 +32,7 @@ export async function POST(request:Request) {
     return reply(400,{success:false,message:"Choose a valid payment plan and payment preference."});
   const validatedPaymentPreference: TsoPaymentPreference = paymentPreference;
 
-  const application=await bridgePost<{status:string;domain:string}>("GetSchoolEligibilityApplication",{
+  const application=await bridgePost<{status:string;domain:string;package:string}>("GetSchoolEligibilityApplication",{
     client_id:session.clientId,application_reference:applicationReference
   });
   if(!application.success)return reply(404,{success:false,message:"The saved school application could not be found."});
@@ -42,10 +42,17 @@ export async function POST(request:Request) {
   const currentPlan=await bridgePost<{package:string;invoice_id:number|null;payment_status:string}>(
     "GetSchoolEligibilityPaymentPlan",{client_id:session.clientId,application_reference:applicationReference}
   );
-  if(!currentPlan.success||!isTsoPackage(currentPlan.data.package))
-    return reply(404,{success:false,message:"The saved TSO package could not be found."});
 
-  const schoolPackage=currentPlan.data.package;
+  // Older or previously submitted applications may predate the separate
+  // payment-plan row. The authoritative package is already stored on the
+  // eligibility application, so recover it there and create the missing plan.
+  const savedPackage = currentPlan.success && isTsoPackage(currentPlan.data.package)
+    ? currentPlan.data.package
+    : application.data.package;
+  if(!isTsoPackage(savedPackage))
+    return reply(409,{success:false,message:"The package is missing from this school application. Please contact ElimuHost with your application reference."});
+
+  const schoolPackage=savedPackage;
   const planAmount=tsoInstallmentAmount(schoolPackage,paymentPlan);
   const saved=await bridgePost<{saved:boolean}>("SaveSchoolEligibilityPaymentPlan",{
     client_id:session.clientId,application_reference:applicationReference,package:schoolPackage,
