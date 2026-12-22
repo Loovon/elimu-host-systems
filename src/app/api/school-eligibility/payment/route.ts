@@ -117,7 +117,17 @@ export async function POST(request:Request) {
       currencyId: String(client.data.client?.currency ?? ""),
     });
     const notification=await bridgePost<{sent:boolean;status:string}>("NotifySchoolEligibilityApplication",{client_id:session.clientId,application_reference:applicationReference});
-    return reply(422,{success:false,message:"Your WHMCS billing account must use KES to pay this TSO instalment. Contact ElimuHost support to correct the account currency.",data:{application_reference:applicationReference,status,payment_status:"pending",notification_status:notification.success&&notification.data.sent?"sent":"pending"}});
+    const notificationStatus=notification.success ? (notification.data.sent ? "sent" : notification.data.status || "pending") : "pending";
+    // The application is already submitted. A WHMCS currency mismatch must
+    // stop online payment, not make the school believe its application failed.
+    // Route the school to its pending tracker and be explicit about whether
+    // the TSO notification was accepted.
+    return reply(201,{success:true,message:notificationStatus==="sent"
+      ?"Your school application has been submitted. The Elimu TSO team has been notified and will contact your school to arrange payment."
+      :"Your school application has been submitted, but we could not confirm delivery of the Elimu TSO notification. Please contact ElimuHost with your application reference.",data:{
+      application_reference:applicationReference,status,payment_status:"pending",
+      payment_issue:"whmcs_currency_mismatch",notification_status:notificationStatus
+    }});
   }
   // The plan lookup can legitimately return 404 before the recovery save; in that case no prior invoice exists.
   let invoiceId=currentPlan.success ? Number(currentPlan.data.invoice_id||0) : 0;
