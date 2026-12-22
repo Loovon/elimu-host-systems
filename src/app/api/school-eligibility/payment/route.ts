@@ -92,9 +92,25 @@ export async function POST(request:Request) {
   // Reuse a previously attached invoice only when it is still a valid unpaid
   // invoice belonging to this client; never create an order or provision hosting.
   const client=await getClientsDetails(session.clientId);
-  if(!client.success||!client.data.client.email||client.data.client.currency_code!=="KES") {
+  if(!client.success) {
+    console.error("[TSO payment] WHMCS client lookup failed", {
+      clientId: session.clientId,
+      code: client.code ?? "WHMCS_CLIENT_LOOKUP_FAILED",
+    });
     const notification=await bridgePost<{sent:boolean;status:string}>("NotifySchoolEligibilityApplication",{client_id:session.clientId,application_reference:applicationReference});
-    return reply(502,{success:false,message:"Your application is submitted, but online payment needs a valid email and KES WHMCS account. Contact ElimuHost with your application reference.",data:{application_reference:applicationReference,status,payment_status:"pending",notification_status:notification.success&&notification.data.sent?"sent":"pending"}});
+    return reply(503,{success:false,message:"Your application is submitted, but we could not connect to your WHMCS billing account. Please sign in again; if the problem continues, contact ElimuHost with your application reference.",data:{application_reference:applicationReference,status,payment_status:"pending",notification_status:notification.success&&notification.data.sent?"sent":"pending"}});
+  }
+  const billingEmail=String(client.data.client?.email ?? "").trim();
+  if(!billingEmail) {
+    console.error("[TSO payment] WHMCS client record has no primary email", { clientId: session.clientId });
+    const notification=await bridgePost<{sent:boolean;status:string}>("NotifySchoolEligibilityApplication",{client_id:session.clientId,application_reference:applicationReference});
+    return reply(422,{success:false,message:"Your WHMCS billing account has no primary email address. Update your account email and try again.",data:{application_reference:applicationReference,status,payment_status:"pending",notification_status:notification.success&&notification.data.sent?"sent":"pending"}});
+  }
+  const billingCurrency=String(client.data.client?.currency_code ?? "").trim().toUpperCase();
+  if(billingCurrency!=="KES") {
+    console.error("[TSO payment] WHMCS client currency is not KES", { clientId: session.clientId, currencyPresent: !!billingCurrency });
+    const notification=await bridgePost<{sent:boolean;status:string}>("NotifySchoolEligibilityApplication",{client_id:session.clientId,application_reference:applicationReference});
+    return reply(422,{success:false,message:"Your WHMCS billing account must use KES to pay this TSO instalment. Contact ElimuHost support to correct the account currency.",data:{application_reference:applicationReference,status,payment_status:"pending",notification_status:notification.success&&notification.data.sent?"sent":"pending"}});
   }
   // The plan lookup can legitimately return 404 before the recovery save; in that case no prior invoice exists.
   let invoiceId=currentPlan.success ? Number(currentPlan.data.invoice_id||0) : 0;
@@ -126,7 +142,7 @@ export async function POST(request:Request) {
   const paymentReference=`EH-${invoiceId}-${randomUUID()}`;
   try {
     const initialized=await initializePaystackTransaction({
-      email:client.data.client.email,
+      email:billingEmail,
       amount:amountSubunit,currency:"KES",reference:paymentReference,
       metadata:{invoiceId,orderId:null,clientId:session.clientId,applicationReference,paymentType:"tso",package:schoolPackage,paymentPlan}
     });
