@@ -39,7 +39,7 @@ function elimuTsoPaymentPlanSave($params) {
 
     $annual = array('core' => 35000, 'growth' => 50000, 'excellence' => 75000);
     $divisor = $plan === 'annual' ? 1 : ($plan === 'termly' ? 3 : 12);
-    $expected = round($annual[$package] / $divisor, 2);
+    $expected = round(($annual[$package] / $divisor) / 100) * 100;
     if (abs($amount - $expected) > 0.01) {
         elimuTsoPaymentFail(400, 'The payment amount does not match the selected TSO package and plan');
     }
@@ -86,7 +86,7 @@ function elimuTsoPaymentPlanSave($params) {
             ':package' => $package,
             ':plan' => $plan,
             ':preference' => $preference,
-            ':amount' => number_format($expected, 2, '.', ''),
+            ':amount' => number_format($expected, 0, '.', ''),
             ':payment_status' => $preference === 'pay_now' ? 'pending' : 'arrange_later'
         ));
 
