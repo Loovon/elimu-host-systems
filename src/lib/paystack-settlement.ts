@@ -638,6 +638,7 @@ export async function settlePaystackPayment(
       );
     }
 
+
     const completed = await completePaystackPayment({
       reference,
       transactionId,
@@ -650,7 +651,6 @@ export async function settlePaystackPayment(
         "The domain was registered, but its payment ledger could not be completed."
       );
     }
-
     return {
       success: true,
       status: "succeeded",
