@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { bridgePost } from "@/lib/whmcs/client";
 import { validateDomain } from "@/lib/domain-validation";
 import { getSession } from "@/lib/whmcs/session";
-import { isTsoPackage, isTsoPaymentPlan } from "@/lib/tso-packages";
+import { isTsoPackage, isTsoPaymentPlan, tsoInstallmentAmount } from "@/lib/tso-packages";
 
 
 // Vercel's function ingress and the bridge's default PHP request limit are
@@ -212,7 +212,7 @@ export async function POST(request: Request) {
     }
   }
 
-  const planAmount = installmentAmount(schoolPackage, paymentPlan);
+  const planAmount = tsoInstallmentAmount(schoolPackage, paymentPlan);
   const savedPlan = await bridgePost<{ saved: boolean }>(
     "SaveSchoolEligibilityPaymentPlan",
     {
