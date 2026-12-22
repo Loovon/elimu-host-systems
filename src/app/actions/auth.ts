@@ -45,6 +45,13 @@ export async function registerAction(
     return { errors, general: null };
   }
 
+  // Do not inherit WHMCS's USD base currency for Kenyan registrations.
+  const kesCurrencyId = Number(process.env.WHMCS_KES_CURRENCY_ID);
+  if (!Number.isSafeInteger(kesCurrencyId) || kesCurrencyId <= 0) {
+    console.error("[Auth] WHMCS_KES_CURRENCY_ID is missing or invalid");
+    return { errors: [], general: "Account registration is temporarily unavailable. Please contact ElimuHost support." };
+  }
+
   const result = await addClient({
     firstname:   input.firstname.trim(),
     lastname:    input.lastname.trim(),
@@ -55,6 +62,7 @@ export async function registerAction(
     postcode:    input.postcode.trim(),
     country:     input.country.trim().toUpperCase(),
     phonenumber: input.phonenumber.trim(),
+    currency:    kesCurrencyId,
     password2:   input.password,
   });
 
