@@ -4,7 +4,6 @@ import { redirect } from "next/navigation";
 import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
 import { getSession } from "@/lib/whmcs/session";
-import { TSO_PACKAGES, type TsoPackage } from "@/lib/tso-packages";
 import { SchoolPaymentForm } from "./school-payment-form";
 
 export const metadata = {
