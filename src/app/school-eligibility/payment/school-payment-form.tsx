@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { TSO_PACKAGES, type TsoPackage, type TsoPaymentPlan } from "@/lib/tso-packages";
 
-type Details={domain:string;school_name:string;payment_plan?:{payment_plan:string;payment_preference:string;installment_amount:number;currency:string;package:string}|null};
+type Details={domain:string;school_name:string;status:string;payment_plan?:{payment_plan:string;payment_preference:string;installment_amount:number;currency:string;package:string}|null};
 const money=(value:number)=>new Intl.NumberFormat("en-KE",{style:"currency",currency:"KES",maximumFractionDigits:2}).format(value);
 
 export function SchoolPaymentForm({reference}:{reference:string}) {
@@ -17,7 +17,7 @@ export function SchoolPaymentForm({reference}:{reference:string}) {
  useEffect(()=>{
   let active=true;
   fetch(`/api/school-eligibility/applications?reference=${encodeURIComponent(reference)}`,{cache:"no-store"})
-   .then(async r=>{const j=await r.json();if(!r.ok||!j.success)throw new Error(j.message||"Unable to load your saved application.");if(active){setDetails(j.data);if(j.data.payment_plan){if(["annual","termly","monthly"].includes(j.data.payment_plan.payment_plan))setPlan(j.data.payment_plan.payment_plan);if(["pay_now","arrange_later"].includes(j.data.payment_plan.payment_preference))setPreference(j.data.payment_plan.payment_preference);}}})
+   .then(async r=>{const j=await r.json();if(!r.ok||!j.success)throw new Error(j.message||"Unable to load your saved application.");if(j.data.status==="submitted" && j.data.payment_plan?.payment_status==="paid")throw new Error("Your first instalment is already recorded as paid. Contact ElimuHost if you need to change your school details or billing schedule.");if(active){setDetails(j.data);if(j.data.payment_plan){if(["annual","termly","monthly"].includes(j.data.payment_plan.payment_plan))setPlan(j.data.payment_plan.payment_plan);if(["pay_now","arrange_later"].includes(j.data.payment_plan.payment_preference))setPreference(j.data.payment_plan.payment_preference);}}})
    .catch(e=>{if(active)setError(e instanceof Error?e.message:"Unable to load application.");});
   return()=>{active=false};
  },[reference]);
