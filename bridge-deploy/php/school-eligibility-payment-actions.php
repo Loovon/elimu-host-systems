@@ -30,10 +30,10 @@ function elimuTsoPaymentPlanSave($params) {
     $currency = isset($params['currency']) ? strtoupper((string)$params['currency']) : '';
 
     if ($clientId <= 0 || !preg_match('/^ELU-[A-F0-9]{16}$/', $reference) ||
-        !in_array($package, array('core','growth','excellence'), true) ||
+        !in_array($package, array('core','growth','excellence','to_be_confirmed'), true) ||
         !in_array($plan, array('annual','termly','monthly'), true) ||
         !in_array($preference, array('pay_now','arrange_later'), true) ||
-        $currency !== 'KES' || !is_finite($amount) || $amount <= 0) {
+        $currency !== 'KES' || !is_finite($amount) || ($package === 'to_be_confirmed' ? ($amount != 0 || $preference !== 'arrange_later') : $amount <= 0)) {
         elimuTsoPaymentFail(400, 'Invalid TSO payment-plan details');
     }
 
@@ -396,10 +396,10 @@ function elimuTsoPaymentNotify($params) {
             'County: ' . $app['county'],
             'Authorised contact: ' . $app['contact_name'],
             'Contact role: ' . $app['contact_role'],
-            'TSO package: ' . ucfirst($plan['package']),
+            'TSO package: ' . ($plan['package'] === 'to_be_confirmed' ? 'To be confirmed with Elimu TSO' : ucfirst($plan['package'])),
             'Payment plan: ' . $plan['payment_plan'],
             'Payment preference: ' . $plan['payment_preference'],
-            'Instalment amount: ' . $plan['currency'] . ' ' . number_format((float)$plan['installment_amount'], 2),
+            'Instalment amount: ' . ($plan['package'] === 'to_be_confirmed' ? 'To be confirmed by Elimu TSO' : $plan['currency'] . ' ' . number_format((float)$plan['installment_amount'], 0)),
             'Payment status: ' . $plan['payment_status'],
             'WHMCS invoice: ' . ($plan['invoice_id'] ? '#' . $plan['invoice_id'] : 'Not created'),
             'Paystack reference: ' . ($plan['payment_reference'] ? $plan['payment_reference'] : 'Not initialized'),
@@ -430,10 +430,10 @@ function elimuTsoPaymentNotify($params) {
             'County' => $app['county'],
             'Authorised contact' => $app['contact_name'],
             'Contact role' => $app['contact_role'],
-            'TSO package' => ucfirst($plan['package']),
+            'TSO package' => $plan['package'] === 'to_be_confirmed' ? 'To be confirmed with Elimu TSO' : ucfirst($plan['package']),
             'Payment schedule' => ucfirst($plan['payment_plan']),
             'Payment preference' => $plan['payment_preference'] === 'pay_now' ? 'Pay first instalment now' : 'Arrange payment with Elimu TSO',
-            'Instalment amount' => $plan['currency'] . ' ' . number_format((float)$plan['installment_amount'], 2),
+            'Instalment amount' => $plan['package'] === 'to_be_confirmed' ? 'To be confirmed by Elimu TSO' : $plan['currency'] . ' ' . number_format((float)$plan['installment_amount'], 0),
             'Payment status' => $plan['payment_status'],
             'WHMCS invoice' => $plan['invoice_id'] ? '#' . $plan['invoice_id'] : 'Not created',
             'Paystack reference' => $plan['payment_reference'] ? $plan['payment_reference'] : 'Not initialized',
