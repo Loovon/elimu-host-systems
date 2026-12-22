@@ -79,7 +79,7 @@ export async function POST(request:Request) {
     }});
   }
 
-  // Reuse a previously attached invoice only when it is still a valid unpaid
+  if(packageToConfirm) {\n    return reply(201,{success:true,message:"Your application is submitted for review. The Elimu TSO team will contact your school to confirm the package price and payment amount.",data:{application_reference:applicationReference,status,payment_status:"arrange_later",package_status:"to_be_confirmed",notification_status:notification.success&&notification.data.sent?"sent":"pending"}});\n  }\n\n  // Reuse a previously attached invoice only when it is still a valid unpaid
   // invoice belonging to this client; never create an order or provision hosting.
   const client=await getClientsDetails(session.clientId);
   if(!client.success||!client.data.client.email||client.data.client.currency_code!=="KES") {
