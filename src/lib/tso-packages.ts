@@ -19,6 +19,6 @@ export function isTsoPaymentPlan(value: unknown): value is TsoPaymentPlan {
 export function tsoInstallmentAmount(pkg: TsoPackage, plan: TsoPaymentPlan): number {
   const annual = TSO_PACKAGES[pkg].annual;
   if (plan === "annual") return annual;
-  if (plan === "termly") return Math.round((annual / 3) * 100) / 100;
-  return Math.round((annual / 12) * 100) / 100;
+  if (plan === "termly") return Math.round((annual / 3) / 100) * 100;
+  return Math.round((annual / 12) / 100) * 100;
 }
