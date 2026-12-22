@@ -5,6 +5,7 @@ import { Footer } from "@/components/footer";
 import { getSession } from "@/lib/whmcs/session";
 import { SchoolEligibilityForm } from "./school-eligibility-form";
 import { validateDomain } from "@/lib/domain-validation";
+import { isTsoPackage } from "@/lib/tso-packages";
 
 export const metadata = {
   title: "School Eligibility | ElimuHost",
@@ -31,7 +32,8 @@ function SchoolEligibilityFallback() {
 }
 
 async function SchoolEligibilityContent({ searchParams }: SchoolEligibilityPageProps) {
-  const { domain: raw = "", sector = "public", package: selectedPackage = "growth" } = await searchParams;
+  const { domain: raw = "", sector = "public", package: rawPackage = "growth" } = await searchParams;
+  const selectedPackage = isTsoPackage(rawPackage) ? rawPackage : "growth";
   const validation = validateDomain(raw, ".sc.ke");
   const session = await getSession();
 
@@ -66,7 +68,7 @@ async function SchoolEligibilityContent({ searchParams }: SchoolEligibilityPageP
                 <p style={{ color: "var(--color-muted)", fontSize: "var(--text-xs)", marginBottom: ".25rem" }}>DOMAIN APPLICATION</p>
                 <p style={{ fontWeight: 700, fontSize: "var(--text-xl)", margin: 0 }}>{validation.normalised}</p>
               </div>
-              <SchoolEligibilityForm domain={validation.normalised} sector={sector} />
+              <SchoolEligibilityForm domain={validation.normalised} sector={sector} packageName={selectedPackage} />
             </>
           )}
         </div>
