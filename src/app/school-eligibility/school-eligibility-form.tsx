@@ -65,7 +65,7 @@ export function SchoolEligibilityForm({ domain, sector, packageName, reference }
         setMessage(result.message || "Unable to update your application.");
         return;
       }
-      router.push(`/school-eligibility/pending?reference=${encodeURIComponent(reference)}`);
+      router.push(`/school-eligibility/payment?reference=${encodeURIComponent(reference)}`);
       return;
     }
     const total = files.reduce((n, file) => n + file.size, 0);
