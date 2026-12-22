@@ -156,6 +156,7 @@ export interface AddClientInput {
   postcode: string;
   country: string;   // ISO-2, e.g. "KE"
   phonenumber: string;
+  currency: number;   // WHMCS tblcurrencies ID; explicit to avoid USD base-currency default
   password2: string;   // plain — transmitted over HTTPS to WHMCS; never stored here
 }
 
