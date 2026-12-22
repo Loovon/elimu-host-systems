@@ -88,7 +88,39 @@ export function EligibilityPendingStatus({ reference }: { reference: string }) {
             <p>Your school eligibility application was not approved. Please contact ElimuHost support quoting your application reference for clarification.</p>
           )}
           <p style={{ color: "var(--color-muted)", fontSize: "var(--text-xs)" }}>This page checks for status updates automatically every 30 seconds while it remains open.</p>
-          {application.payment_plan && <div style={{ borderTop: "1px solid var(--color-border)", marginTop: "1rem", paddingTop: "1rem" }}><h2 style={{ fontSize: "var(--text-base)" }}>Payment summary</h2><p style={{ margin: ".25rem 0" }}><strong>{application.payment_plan.package.charAt(0).toUpperCase()+application.payment_plan.package.slice(1)}</strong> · {application.payment_plan.payment_plan} · {application.payment_plan.currency} {Number(application.payment_plan.installment_amount).toLocaleString("en-KE",{minimumFractionDigits:2,maximumFractionDigits:2})}</p><p style={{ color: "var(--color-muted)", fontSize: "var(--text-sm)" }}>Payment status: {application.payment_plan.payment_status}{application.payment_plan.invoice_id ? ` · Invoice #${application.payment_plan.invoice_id}` : ""}</p>{application.payment_plan.payment_preference==="pay_now" && application.payment_plan.payment_status!=="paid" && !application.payment_plan.invoice_id && <p style={{ fontSize: "var(--text-sm)" }}>Online payment has not been started. The Elimu TSO team will arrange the instalment with your school.</p>}{application.payment_plan.notification_status==="sent" && <p style={{ fontSize: "var(--text-sm)" }}>The Elimu TSO team has been notified of your application.</p>}{application.payment_plan.notification_status && application.payment_plan.notification_status!=="sent" && <p role="status" style={{ fontSize: "var(--text-sm)" }}>The application is saved, but delivery of the team notification has not been confirmed. Please contact ElimuHost with your reference.</p>}</div>}
+          {application.payment_plan && (
+            <div style={{ borderTop: "1px solid var(--color-border)", marginTop: "1rem", paddingTop: "1rem" }}>
+              <h2 style={{ fontSize: "var(--text-base)" }}>Payment summary</h2>
+              <p style={{ margin: ".25rem 0" }}>
+                <strong>{application.payment_plan.package.charAt(0).toUpperCase()+application.payment_plan.package.slice(1)}</strong>
+                {" · "}{application.payment_plan.payment_plan}{" · "}{application.payment_plan.currency}{" "}
+                {Number(application.payment_plan.installment_amount).toLocaleString("en-KE",{minimumFractionDigits:2,maximumFractionDigits:2})}
+              </p>
+              <p style={{ color: "var(--color-muted)", fontSize: "var(--text-sm)" }}>
+                Payment status: {application.payment_plan.payment_status}
+                {application.payment_plan.invoice_id ? ` · Invoice #${application.payment_plan.invoice_id}` : ""}
+              </p>
+              {application.payment_plan.payment_preference==="pay_now" && application.payment_plan.payment_status!=="paid" && !application.payment_plan.invoice_id && (
+                <div role="status" style={{ fontSize: "var(--text-sm)" }}>
+                  <p><strong>You selected: Pay the first instalment now.</strong></p>
+                  <p>Online payment has not started, and no Paystack payment has been taken. Your application is submitted and your original Pay Now choice has been recorded. ElimuHost must resolve the billing issue before a KES invoice can be created and you can be redirected to Paystack. You do not need to submit another application.</p>
+                </div>
+              )}
+              {application.payment_plan.payment_preference==="arrange_later" && application.payment_plan.payment_status!=="paid" && (
+                <p style={{ fontSize: "var(--text-sm)" }}>You asked to arrange payment with Elimu TSO. The team will contact your school to agree on the payment arrangement.</p>
+              )}
+              {application.payment_plan.notification_status==="sent" && (
+                <p style={{ fontSize: "var(--text-sm)" }}>
+                  <strong>TSO notification:</strong> The server accepted the notification emails for both tso-registrations@elimu.co.ke and tso-other-services@elimu.co.ke. This confirms that the mail system accepted the messages; it does not independently confirm inbox delivery.
+                </p>
+              )}
+              {application.payment_plan.notification_status && application.payment_plan.notification_status!=="sent" && (
+                <p role="status" style={{ fontSize: "var(--text-sm)" }}>
+                  <strong>TSO notification:</strong> Successful handoff to both team email addresses has not been confirmed. Please contact ElimuHost with your application reference.
+                </p>
+              )}
+            </div>
+          )}
           {application.documents.length > 0 && <h2 style={{ fontSize: "var(--text-base)", marginTop: "1.25rem" }}>Submitted documents</h2>}
           <ul style={{ paddingLeft: "1.25rem", fontSize: "var(--text-sm)" }}>
             {application.documents.map((doc, index) => <li key={index}>{doc.original_filename}</li>)}
