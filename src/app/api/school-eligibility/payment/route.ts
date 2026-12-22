@@ -1,54 +1,138 @@
 import { NextResponse } from "next/server";
+import { randomUUID } from "node:crypto";
 import { bridgePost } from "@/lib/whmcs/client";
 import { getSession } from "@/lib/whmcs/session";
 import { createInvoice, getInvoice, getClientsDetails, createPaystackPayment } from "@/lib/whmcs/actions";
 import { initializePaystackTransaction } from "@/lib/paystack";
-import { randomUUID } from "node:crypto";
 import { TSO_PACKAGES, isTsoPackage, isTsoPaymentPlan, type TsoPaymentPlan } from "@/lib/tso-packages";
-function reply(status: number, body: Record<string, unknown>) { return NextResponse.json(body,{status,headers:{"Cache-Control":"no-store"}}); }
-function subunits(value: unknown): number { const amount=Number(String(value??"").replace(/,/g,"")); return Number.isFinite(amount)?Math.round(amount*100):-1; }
-function installmentAmount(pkg:keyof typeof TSO_PACKAGES,plan:TsoPaymentPlan):number { const annual=TSO_PACKAGES[pkg].annual; return plan==="annual"?annual:Math.round((annual/(plan==="termly"?3:12))*100)/100; }
-export async function POST(request:Request) {
- const session=await getSession();
- if(!session||!Number.isSafeInteger(session.clientId)||session.clientId<=0)return reply(401,{success:false,message:"Please sign in to continue."});
- let body:Record<string,unknown>; try{body=await request.json() as Record<string,unknown>}catch{return reply(400,{success:false,message:"Invalid payment selection."})}
- const applicationReference=typeof body.application_reference==="string"?body.application_reference.trim():"";
- const paymentPlan=body.payment_plan, paymentPreference=body.payment_preference;
- if(!/^ELU-[A-F0-9]{16}$/.test(applicationReference)||!isTsoPaymentPlan(paymentPlan)||!["pay_now","arrange_later"].includes(String(paymentPreference)))return reply(400,{success:false,message:"Choose a valid payment plan and payment preference."});
- const saved=await bridgePost<{package:string;invoice_id:number|null}>("GetSchoolEligibilityPaymentPlan",{client_id:session.clientId,application_reference:applicationReference});
- if(!saved.success||!isTsoPackage(saved.data.package))return reply(404,{success:false,message:"The saved school application or TSO package could not be found."});
- const schoolPackage=saved.data.package, planAmount=installmentAmount(schoolPackage,paymentPlan);
- const savePlan=await bridgePost<{saved:boolean}>("SaveSchoolEligibilityPaymentPlan",{client_id:session.clientId,application_reference:applicationReference,package:schoolPackage,payment_plan:paymentPlan,payment_preference:paymentPreference,installment_amount:planAmount,currency:"KES"});
- if(!savePlan.success||savePlan.data.saved!==true)return reply(409,{success:false,message:"The payment plan could not be saved. Please contact ElimuHost support with your application reference."});
-  // An application without uploaded files is still a valid submission.
-  // Any evidence can be requested by the review team during assessment.
-  const finalised = await bridgePost<FinalizeApplicationData>(
-    "FinalizeSchoolEligibilityApplication",
-    {
-      client_id: session.clientId,
-      application_reference: applicationReference,
-    }
-  );
 
-  if (!finalised.success || finalised.data.status !== "submitted") {
-    return reply(502, {
-      success: false,
-      message: "Your documents were stored securely, but the application could not be submitted for review. Please contact ElimuHost support with your application reference.",
-      data: { application_reference: applicationReference, status: "draft" },
+type FinalizeData = { application_reference: string; status: string };
+function reply(status:number, body:Record<string,unknown>) {
+  return NextResponse.json(body,{status,headers:{"Cache-Control":"no-store"}});
+}
+function subunits(value:unknown):number {
+  const amount=Number(String(value??"").replace(/,/g,""));
+  return Number.isFinite(amount)?Math.round(amount*100):-1;
+}
+function installmentAmount(pkg:keyof typeof TSO_PACKAGES,plan:TsoPaymentPlan):number {
+  const annual=TSO_PACKAGES[pkg].annual;
+  return plan==="annual"?annual:Math.round((annual/(plan==="termly"?3:12))*100)/100;
+}
+
+export async function POST(request:Request) {
+  const session=await getSession();
+  if(!session||!Number.isSafeInteger(session.clientId)||session.clientId<=0)
+    return reply(401,{success:false,message:"Please sign in to continue."});
+
+  let body:Record<string,unknown>;
+  try { body=await request.json() as Record<string,unknown>; }
+  catch { return reply(400,{success:false,message:"Invalid payment selection."}); }
+
+  const applicationReference=typeof body.application_reference==="string"?body.application_reference.trim():"";
+  const paymentPlan=body.payment_plan;
+  const paymentPreference=body.payment_preference;
+  if(!/^ELU-[A-F0-9]{16}$/.test(applicationReference)||!isTsoPaymentPlan(paymentPlan)||
+     !["pay_now","arrange_later"].includes(String(paymentPreference)))
+    return reply(400,{success:false,message:"Choose a valid payment plan and payment preference."});
+
+  const application=await bridgePost<{status:string;domain:string}>("GetSchoolEligibilityApplication",{
+    client_id:session.clientId,application_reference:applicationReference
+  });
+  if(!application.success)return reply(404,{success:false,message:"The saved school application could not be found."});
+  if(!["draft","submitted","more_information_required"].includes(application.data.status))
+    return reply(409,{success:false,message:"This application cannot continue through payment in its current state."});
+
+  const currentPlan=await bridgePost<{package:string;invoice_id:number|null;payment_status:string}>(
+    "GetSchoolEligibilityPaymentPlan",{client_id:session.clientId,application_reference:applicationReference}
+  );
+  if(!currentPlan.success||!isTsoPackage(currentPlan.data.package))
+    return reply(404,{success:false,message:"The saved TSO package could not be found."});
+
+  const schoolPackage=currentPlan.data.package;
+  const planAmount=installmentAmount(schoolPackage,paymentPlan);
+  const saved=await bridgePost<{saved:boolean}>("SaveSchoolEligibilityPaymentPlan",{
+    client_id:session.clientId,application_reference:applicationReference,package:schoolPackage,
+    payment_plan:paymentPlan,payment_preference:paymentPreference,installment_amount:planAmount,currency:"KES"
+  });
+  if(!saved.success||saved.data.saved!==true)
+    return reply(409,{success:false,message:"We could not save your payment selection. Please contact ElimuHost support with your application reference."});
+
+  let status=application.data.status;
+  if(status!=="submitted") {
+    const finalized=await bridgePost<FinalizeData>("FinalizeSchoolEligibilityApplication",{
+      client_id:session.clientId,application_reference:applicationReference
     });
+    if(!finalized.success||finalized.data.status!=="submitted")
+      return reply(502,{success:false,message:"Your application is saved, but it could not be sent for review yet.",data:{application_reference:applicationReference,status:"draft"}});
+    status="submitted";
   }
 
-  return reply(201, {
-    success: true,
-    message: authorizationUrl
-      ? "Your school application has been submitted. Continue to Paystack to complete your first instalment."
-      : "Your school eligibility application and payment preference have been submitted for review.",
-    data: {
-      application_reference: applicationReference,
-      status: finalised.data.status,
-      payment_status: paymentStatus,
-      notification_status: notification.success && notification.data.sent ? "sent" : "pending",
-      ...(authorizationUrl ? { authorization_url: authorizationUrl } : {}),
-    },
+  // Notify the two TSO teams immediately after submission; this is deliberately
+  // independent of invoice creation and Paystack initialization.
+  const notification=await bridgePost<{sent:boolean;status:string}>("NotifySchoolEligibilityApplication",{
+    client_id:session.clientId,application_reference:applicationReference
   });
+
+  if(paymentPreference==="arrange_later") {
+    return reply(201,{success:true,message:"Your application is submitted for review. The Elimu TSO team will contact you to arrange payment.",data:{
+      application_reference:applicationReference,status,payment_status:"arrange_later",
+      notification_status:notification.success&&notification.data.sent?"sent":"pending"
+    }});
+  }
+
+  // Reuse a previously attached invoice only when it is still a valid unpaid
+  // invoice belonging to this client; never create an order or provision hosting.
+  let invoiceId=Number(currentPlan.data.invoice_id||0);
+  let invoiceCheck=invoiceId>0?await getInvoice(invoiceId):null;
+  if(!invoiceCheck||!invoiceCheck.success||Number(invoiceCheck.data.userid)!==session.clientId||
+     !["Unpaid","Overdue"].includes(invoiceCheck.data.status)||subunits(invoiceCheck.data.balance)<=0) {
+    const client=await getClientsDetails(session.clientId);
+    if(!client.success||!client.data.client.email||client.data.client.currency_code!=="KES")
+      return reply(502,{success:false,message:"Your application is submitted, but online payment needs a valid email and KES WHMCS account. Contact ElimuHost with your application reference.",data:{application_reference:applicationReference,status,payment_status:"pending"}});
+    const created=await createInvoice({
+      userid:session.clientId,
+      itemdescription:`Elimu TSO ${TSO_PACKAGES[schoolPackage].name} package — ${paymentPlan} instalment (${applicationReference})`,
+      itemamount:planAmount,
+      paymentmethod:"banktransfer"
+    });
+    if(!created.success)
+      return reply(502,{success:false,message:"Your application is submitted, but WHMCS could not create its invoice. Contact ElimuHost with your application reference.",data:{application_reference:applicationReference,status,payment_status:"pending"}});
+    invoiceId=Number(created.data.invoiceid);
+    invoiceCheck=Number.isSafeInteger(invoiceId)&&invoiceId>0?await getInvoice(invoiceId):null;
+  }
+
+  if(!invoiceCheck||!invoiceCheck.success||Number(invoiceCheck.data.userid)!==session.clientId||
+     Number(invoiceCheck.data.invoiceid)!==invoiceId||!["Unpaid","Overdue"].includes(invoiceCheck.data.status)||
+     subunits(invoiceCheck.data.balance)<=0)
+    return reply(502,{success:false,message:"Your application is submitted, but the WHMCS invoice could not be verified safely. Do not pay another invoice; contact ElimuHost with your application reference.",data:{application_reference:applicationReference,status,payment_status:"pending"}});
+
+  const amountSubunit=subunits(invoiceCheck.data.balance);
+  const paymentReference=`EH-${invoiceId}-${randomUUID()}`;
+  try {
+    const initialized=await initializePaystackTransaction({
+      email:(await getClientsDetails(session.clientId)).data.client.email,
+      amount:amountSubunit,currency:"KES",reference:paymentReference,
+      metadata:{invoiceId,orderId:null,clientId:session.clientId,applicationReference,paymentType:"tso",package:schoolPackage,paymentPlan}
+    });
+    if(initialized.reference!==paymentReference)throw new Error("Paystack reference mismatch");
+    const ledger=await createPaystackPayment({
+      reference:paymentReference,invoice_id:invoiceId,order_id:null,payment_type:"tso",
+      client_id:session.clientId,amount_subunit:amountSubunit,currency:"KES",
+      authorization_url:initialized.authorizationUrl
+    });
+    if(!ledger.success||!ledger.data.created)throw new Error("Payment ledger insert failed");
+    const attached=await bridgePost<{updated:boolean}>("AttachSchoolEligibilityPaymentInvoice",{
+      client_id:session.clientId,application_reference:applicationReference,
+      invoice_id:invoiceId,payment_reference:paymentReference
+    });
+    if(!attached.success||attached.data.updated!==true)throw new Error("Invoice could not be attached to the application");
+    return reply(201,{success:true,message:"Your application is submitted. Continue to Paystack to pay the first instalment.",data:{
+      application_reference:applicationReference,status,payment_status:"pending",
+      notification_status:notification.success&&notification.data.sent?"sent":"pending",
+      authorization_url:initialized.authorizationUrl,invoice_id:invoiceId
+    }});
+  } catch(error) {
+    console.error("[TSO payment] Safe Paystack initialization failed:",error);
+    return reply(502,{success:false,message:"Your application is submitted, but online payment could not be safely prepared. Do not pay using another link; contact ElimuHost with your application reference.",data:{application_reference:applicationReference,status,payment_status:"pending",invoice_id:invoiceId}});
+  }
 }
