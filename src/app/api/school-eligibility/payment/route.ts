@@ -28,11 +28,14 @@ export async function POST(request:Request) {
   const requestedPackage=body.package;
   const paymentPlan=body.payment_plan;
   const paymentPreference=body.payment_preference;
+  const paymentMethod=typeof body.payment_method==="string"?body.payment_method.trim():"";
+  const paymentDetails=typeof body.payment_details==="string"?body.payment_details.trim():"";
   const packageToConfirm = requestedPackage === "to_be_confirmed";
   const schoolPackage = isTsoPackage(requestedPackage) ? requestedPackage : null;
   if(!/^ELU-[A-F0-9]{16}$/.test(applicationReference)||(!schoolPackage&&!packageToConfirm)||!isTsoPaymentPlan(paymentPlan)||
      (paymentPreference!=="pay_now"&&paymentPreference!=="arrange_later")||
-     (packageToConfirm&&paymentPreference!=="arrange_later"))
+     (packageToConfirm&&paymentPreference!=="arrange_later")||
+     (paymentPreference==="arrange_later"&&(!["","not_available","mpesa","bank_transfer","cheque","cash","other"].includes(paymentMethod)||paymentDetails.length>1500)))
     return reply(400,{success:false,message:"Choose a valid package, payment plan and payment preference."});
   const validatedPaymentPreference: TsoPaymentPreference = paymentPreference;
 
@@ -53,7 +56,7 @@ export async function POST(request:Request) {
   const planAmount=schoolPackage ? tsoInstallmentAmount(schoolPackage,paymentPlan) : 0;
   const saved=await bridgePost<{saved:boolean}>("SaveSchoolEligibilityPaymentPlan",{
     client_id:session.clientId,application_reference:applicationReference,package:schoolPackage || "to_be_confirmed",
-    payment_plan:paymentPlan,payment_preference:validatedPaymentPreference,installment_amount:planAmount,currency:"KES"
+    payment_plan:paymentPlan,payment_preference:validatedPaymentPreference,installment_amount:planAmount,currency:"KES",payment_method:paymentMethod,payment_details:paymentDetails
   });
   if(!saved.success||saved.data.saved!==true)
     return reply(409,{success:false,message:"We could not save your payment selection. Please contact ElimuHost support with your application reference."});
