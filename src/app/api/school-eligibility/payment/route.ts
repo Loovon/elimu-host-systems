@@ -123,8 +123,8 @@ export async function POST(request:Request) {
     // Route the school to its pending tracker and be explicit about whether
     // the TSO notification was accepted.
     return reply(201,{success:true,message:notificationStatus==="sent"
-      ?"Your school application has been submitted. The Elimu TSO team has been notified and will contact your school to arrange payment."
-      :"Your school application has been submitted, but we could not confirm delivery of the Elimu TSO notification. Please contact ElimuHost with your application reference.",data:{
+      ?"Your application has been submitted. You selected Pay the first instalment now, but online payment could not be started because your WHMCS billing account is reporting a non-KES currency. No Paystack payment was taken. The Elimu TSO notification emails were accepted by the mail server; the team will follow up using your application details."
+      :"Your application has been submitted. You selected Pay the first instalment now, but online payment could not be started because your WHMCS billing account is reporting a non-KES currency. No Paystack payment was taken. We could not confirm that the TSO notification emails were accepted, so please contact ElimuHost with your application reference.",data:{
       application_reference:applicationReference,status,payment_status:"pending",
       payment_issue:"whmcs_currency_mismatch",notification_status:notificationStatus
     }});
