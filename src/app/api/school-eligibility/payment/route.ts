@@ -28,9 +28,12 @@ export async function POST(request:Request) {
   const requestedPackage=body.package;
   const paymentPlan=body.payment_plan;
   const paymentPreference=body.payment_preference;
-  if(!/^ELU-[A-F0-9]{16}$/.test(applicationReference)||!isTsoPackage(requestedPackage)||!isTsoPaymentPlan(paymentPlan)||
-     (paymentPreference!=="pay_now"&&paymentPreference!=="arrange_later"))
-    return reply(400,{success:false,message:"Choose a valid payment plan and payment preference."});
+  const packageToConfirm = requestedPackage === "to_be_confirmed";
+  const schoolPackage = isTsoPackage(requestedPackage) ? requestedPackage : null;
+  if(!/^ELU-[A-F0-9]{16}$/.test(applicationReference)||(!schoolPackage&&!packageToConfirm)||!isTsoPaymentPlan(paymentPlan)||
+     (paymentPreference!=="pay_now"&&paymentPreference!=="arrange_later")||
+     (packageToConfirm&&paymentPreference!=="arrange_later"))
+    return reply(400,{success:false,message:"Choose a valid package, payment plan and payment preference."});
   const validatedPaymentPreference: TsoPaymentPreference = paymentPreference;
 
   const application=await bridgePost<{status:string;domain:string;package:string}>("GetSchoolEligibilityApplication",{
@@ -47,10 +50,9 @@ export async function POST(request:Request) {
   // Older or previously submitted applications may predate the separate
   // payment-plan row. The authoritative package is already stored on the
   // eligibility application, so recover it there and create the missing plan.
-  const schoolPackage=requestedPackage;
-  const planAmount=tsoInstallmentAmount(schoolPackage,paymentPlan);
+  const planAmount=schoolPackage ? tsoInstallmentAmount(schoolPackage,paymentPlan) : 0;
   const saved=await bridgePost<{saved:boolean}>("SaveSchoolEligibilityPaymentPlan",{
-    client_id:session.clientId,application_reference:applicationReference,package:schoolPackage,
+    client_id:session.clientId,application_reference:applicationReference,package:schoolPackage || "to_be_confirmed",
     payment_plan:paymentPlan,payment_preference:validatedPaymentPreference,installment_amount:planAmount,currency:"KES"
   });
   if(!saved.success||saved.data.saved!==true)
@@ -69,17 +71,22 @@ export async function POST(request:Request) {
   // Notify the two TSO teams immediately after submission; this is deliberately
   // independent of invoice creation and Paystack initialization.
 
-  if(validatedPaymentPreference==="arrange_later") {
+  if(validatedPaymentPreference==="arrange_later" || packageToConfirm) {
     const notification=await bridgePost<{sent:boolean;status:string}>("NotifySchoolEligibilityApplication",{
       client_id:session.clientId,application_reference:applicationReference
     });
-    return reply(201,{success:true,message:"Your application is submitted for review. The Elimu TSO team will contact you to arrange payment.",data:{
+    return reply(201,{success:true,message:packageToConfirm
+      ?"Your application is submitted for review. The Elimu TSO team will contact your school to confirm the package and payment amount."
+      :"Your application is submitted for review. The Elimu TSO team will contact you to arrange payment.",data:{
       application_reference:applicationReference,status,payment_status:"arrange_later",
+      package_status:packageToConfirm?"to_be_confirmed":"confirmed",
       notification_status:notification.success&&notification.data.sent?"sent":"pending"
     }});
   }
 
-  if(packageToConfirm) {\n    return reply(201,{success:true,message:"Your application is submitted for review. The Elimu TSO team will contact your school to confirm the package price and payment amount.",data:{application_reference:applicationReference,status,payment_status:"arrange_later",package_status:"to_be_confirmed",notification_status:notification.success&&notification.data.sent?"sent":"pending"}});\n  }\n\n  // Reuse a previously attached invoice only when it is still a valid unpaid
+  if(!schoolPackage) return reply(400,{success:false,message:"Please confirm your package before choosing online payment."});
+
+  // Reuse a previously attached invoice only when it is still a valid unpaid
   // invoice belonging to this client; never create an order or provision hosting.
   const client=await getClientsDetails(session.clientId);
   if(!client.success||!client.data.client.email||client.data.client.currency_code!=="KES") {
