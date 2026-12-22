@@ -47,7 +47,7 @@ function elimuTsoPaymentPlanSave($params) {
     try {
         $pdo = getDatabaseConnection();
         $app = elimuEligibilityGetApp($pdo, $reference, $clientId, true);
-        if (!$app || !in_array($app['status'], array('draft','more_information_required'), true)) {
+        if (!$app || !in_array($app['status'], array('draft','more_information_required','submitted'), true)) {
             elimuTsoPaymentFail(409, 'The application cannot be updated in its current state');
         }
 
@@ -140,8 +140,8 @@ function elimuTsoPaymentUpdateApplication($params) {
     try {
         $pdo = getDatabaseConnection();
         $app = elimuEligibilityGetApp($pdo, $reference, $clientId, true);
-        if (!$app || !in_array($app['status'], array('draft','more_information_required'), true)) {
-            elimuTsoPaymentFail(409, 'Only draft or information-requested applications can be edited');
+        if (!$app || !in_array($app['status'], array('draft','more_information_required','submitted'), true)) {
+            elimuTsoPaymentFail(409, 'This application cannot be edited in its current state');
         }
         $set = array();
         $bind = array(':id' => $app['id']);
