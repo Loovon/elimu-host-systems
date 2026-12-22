@@ -11,14 +11,17 @@ export function SchoolPaymentForm({reference}:{reference:string}) {
  const router=useRouter();
  const [details,setDetails]=useState<Details|null>(null);
  const [plan,setPlan]=useState<TsoPaymentPlan>("annual");
- const [selectedPackage,setSelectedPackage]=useState<TsoPackage|"to_be_confirmed">("to_be_confirmed");
+ const [selectedPackage,setSelectedPackage]=useState<TsoPackage|"to_be_confirmed">("growth");
+ const [changePackage,setChangePackage]=useState(false);
+ const [paymentMethod,setPaymentMethod]=useState("not_available");
+ const [paymentDetails,setPaymentDetails]=useState("");
  const [preference,setPreference]=useState<"pay_now"|"arrange_later">("arrange_later");
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState("");
  useEffect(()=>{
   let active=true;
   fetch(`/api/school-eligibility/applications?reference=${encodeURIComponent(reference)}`,{cache:"no-store"})
-   .then(async r=>{const j=await r.json();if(!r.ok||!j.success)throw new Error(j.message||"Unable to load your saved application.");if(j.data.status==="submitted" && j.data.payment_plan?.payment_status==="paid")throw new Error("Your first instalment is already recorded as paid. Contact ElimuHost if you need to change your school details or billing schedule.");if(active){setDetails(j.data);const savedPackage=j.data.payment_plan?.package||j.data.package;if(["core","growth","excellence","to_be_confirmed"].includes(savedPackage))setSelectedPackage(savedPackage as TsoPackage|"to_be_confirmed");if(j.data.payment_plan){if(["annual","termly","monthly"].includes(j.data.payment_plan.payment_plan))setPlan(j.data.payment_plan.payment_plan);if(["pay_now","arrange_later"].includes(j.data.payment_plan.payment_preference))setPreference(j.data.payment_plan.payment_preference);}}})
+   .then(async r=>{const j=await r.json();if(!r.ok||!j.success)throw new Error(j.message||"Unable to load your saved application.");if(j.data.status==="submitted" && j.data.payment_plan?.payment_status==="paid")throw new Error("Your first instalment is already recorded as paid. Contact ElimuHost if you need to change your school details or billing schedule.");if(active){setDetails(j.data);const savedPackage=j.data.payment_plan?.package||j.data.package;if(["core","growth","excellence","to_be_confirmed"].includes(savedPackage)){setSelectedPackage(savedPackage as TsoPackage|"to_be_confirmed");setChangePackage(false);}else{setSelectedPackage("to_be_confirmed");setChangePackage(true);}if(j.data.payment_plan){if(["annual","termly","monthly"].includes(j.data.payment_plan.payment_plan))setPlan(j.data.payment_plan.payment_plan);if(["pay_now","arrange_later"].includes(j.data.payment_plan.payment_preference))setPreference(j.data.payment_plan.payment_preference);}}})
    .catch(e=>{if(active)setError(e instanceof Error?e.message:"Unable to load application.");});
   return()=>{active=false};
  },[reference]);
@@ -29,7 +32,7 @@ export function SchoolPaymentForm({reference}:{reference:string}) {
  async function submit(){
   setBusy(true);setError("");
   try{
-   const response=await fetch("/api/school-eligibility/payment",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({application_reference:reference,package:pkg,payment_plan:plan,payment_preference:preference})});
+   const response=await fetch("/api/school-eligibility/payment",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({application_reference:reference,package:pkg,payment_plan:plan,payment_preference:preference,payment_method:preference==="arrange_later"?paymentMethod:"",payment_details:preference==="arrange_later"?paymentDetails:""})});
    const result=await response.json();
    if(!response.ok||!result.success)throw new Error(result.message||"Unable to save your payment choice.");
    if(result.data.authorization_url){window.location.assign(result.data.authorization_url);return;}
@@ -40,7 +43,7 @@ export function SchoolPaymentForm({reference}:{reference:string}) {
  const input:React.CSSProperties={width:"100%",padding:".8rem",border:"1px solid var(--color-border)",borderRadius:"var(--radius-sm)",background:"var(--color-bg)",color:"var(--color-text)",font:"inherit"};
  if(error&&!details)return <div className="card" role="alert"><p>{error}</p><Link className="btn btn-secondary" href={`/school-eligibility?reference=${encodeURIComponent(reference)}`}>Return to application</Link></div>;
  if(!details)return <p role="status">Loading your saved school details…</p>;
- if(!pkg)return <div className="card" role="alert"><p>The package saved with this application is missing. Please return to the application and select a package before continuing.</p><Link className="btn btn-secondary" href={`/school-eligibility?reference=${encodeURIComponent(reference)}`}>Return to application</Link></div>;
+
  return <div>
   <div className="card" style={{marginBottom:"1rem"}}>
    <p style={{fontSize:"var(--text-xs)",color:"var(--color-muted)"}}>SCHOOL APPLICATION</p>
@@ -50,16 +53,17 @@ export function SchoolPaymentForm({reference}:{reference:string}) {
    <p style={{fontSize:"var(--text-sm)",color:"var(--color-muted)"}}>Package includes the ElimuCMS school website. No cPanel hosting account or domain registration is created at this step.</p>
   </div>
   <div className="card" style={{marginBottom:"1rem"}}>
-   <h2 style={{fontSize:"var(--text-lg)"}}>1. Confirm or change your package</h2>
-   <p style={{fontSize:"var(--text-sm)",color:"var(--color-muted)"}}>Your original selection is preselected when available. If it was not saved, you can still submit your payment arrangement and the Elimu TSO team will confirm the package and amount with your school.</p>
-   <label style={{display:"block",marginBottom:".75rem"}}><span style={{display:"block",fontWeight:600,marginBottom:".35rem"}}>Elimu TSO package</span>
+   <h2 style={{fontSize:"var(--text-lg)"}}>1. Your selected package</h2>
+   <p style={{fontSize:"var(--text-sm)",color:"var(--color-muted)"}}>Your original package selection is kept automatically. You only need to change it if your school wants a different package.</p>
+   <label style={{display:"flex",gap:".6rem",alignItems:"center",marginBottom:".75rem"}}><input type="checkbox" checked={changePackage} onChange={e=>{setChangePackage(e.target.checked);if(!e.target.checked){const saved=details.payment_plan?.package||details.package;if(["core","growth","excellence","to_be_confirmed"].includes(saved||""))setSelectedPackage(saved as TsoPackage|"to_be_confirmed");}}}/> <span>I'd like to change the selected package</span></label>
+   {changePackage&&<label style={{display:"block",marginBottom:".75rem"}}><span style={{display:"block",fontWeight:600,marginBottom:".35rem"}}>Choose a different package</span>
     <select value={pkg} onChange={e=>{const value=e.target.value as TsoPackage|"to_be_confirmed";setSelectedPackage(value);if(value==="to_be_confirmed")setPreference("arrange_later");}} style={input}>
      <option value="core">Core — KSh 35,000/year</option>
      <option value="growth">Growth — KSh 50,000/year</option>
      <option value="excellence">Excellence — KSh 75,000/year</option>
      <option value="to_be_confirmed">I would like the Elimu TSO team to confirm my package</option>
     </select>
-   </label>
+   </label>}
    <h2 style={{fontSize:"var(--text-lg)"}}>2. Select billing schedule</h2>
    <label style={{display:"block",marginBottom:".75rem"}}><span style={{display:"block",fontWeight:600,marginBottom:".35rem"}}>How would your school like to pay?</span>
     <select value={plan} onChange={e=>setPlan(e.target.value as TsoPaymentPlan)} style={input}>
@@ -84,6 +88,12 @@ export function SchoolPaymentForm({reference}:{reference:string}) {
     <input type="radio" name="payment-preference" checked={preference==="arrange_later"} onChange={()=>setPreference("arrange_later")} style={{marginTop:".25rem"}}/>
     <span><strong>Arrange payment with Elimu TSO</strong><br/><span style={{fontSize:"var(--text-sm)",color:"var(--color-muted)"}}>Submit your application now. The TSO team will contact your school to arrange payment.</span></span>
    </label>
+   {preference==="arrange_later"&&<div style={{marginTop:"1rem",padding:"1rem",border:"1px solid var(--color-border)",borderRadius:"var(--radius-sm)"}}>
+    <h3 style={{fontSize:"var(--text-base)",marginTop:0}}>Payment method or details (optional)</h3>
+    <p style={{fontSize:"var(--text-sm)",color:"var(--color-muted)"}}>Tell the Elimu TSO team how your school would prefer to pay. If your preferred method is not listed or no option is currently available, choose that and describe your preferred arrangement.</p>
+    <label style={{display:"block",marginBottom:".75rem"}}><span style={{display:"block",fontWeight:600,marginBottom:".35rem"}}>Preferred payment method</span><select value={paymentMethod} onChange={e=>setPaymentMethod(e.target.value)} style={input}><option value="not_available">No suitable payment option / discuss with team</option><option value="mpesa">M-Pesa</option><option value="bank_transfer">Bank transfer</option><option value="cheque">Cheque</option><option value="cash">Cash / in-person</option><option value="other">Other</option></select></label>
+    <label style={{display:"block"}}><span style={{display:"block",fontWeight:600,marginBottom:".35rem"}}>Payment instructions or preferred details</span><textarea value={paymentDetails} onChange={e=>setPaymentDetails(e.target.value)} maxLength={1500} rows={3} placeholder="E.g. the payment method your school prefers, payer/contact details, or a suitable time for the team to call." style={input}/></label>
+   </div>}
   </div>
   <div className="card" style={{marginBottom:"1rem"}}>
    <h2 style={{fontSize:"var(--text-lg)"}}>Before you submit</h2>
