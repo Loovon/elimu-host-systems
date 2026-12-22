@@ -83,6 +83,32 @@ function elimuTsoPaymentPlanSave($params) {
     }
 }
 
+function elimuTsoPaymentGetPlan($params) {
+    $clientId = isset($params['client_id']) ? (int)$params['client_id'] : 0;
+    $reference = isset($params['application_reference']) ? trim((string)$params['application_reference']) : '';
+    if ($clientId <= 0 || !preg_match('/^ELU-[A-F0-9]{16}$/', $reference)) {
+        elimuTsoPaymentFail(400, 'Invalid payment-plan lookup');
+    }
+    try {
+        $pdo = getDatabaseConnection();
+        $app = elimuEligibilityGetApp($pdo, $reference, $clientId, false);
+        if (!$app) elimuTsoPaymentFail(404, 'Application not found');
+        $stmt = $pdo->prepare(
+            'SELECT package, payment_plan, payment_preference, installment_amount, currency,
+                    payment_status, invoice_id, payment_reference, notification_status
+             FROM school_eligibility_payment_plans
+             WHERE application_reference=:reference AND client_id=:client_id LIMIT 1'
+        );
+        $stmt->execute(array(':reference'=>$reference, ':client_id'=>$clientId));
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$row) elimuTsoPaymentFail(404, 'Payment plan not found');
+        elimuTsoPaymentReply(200, array('success'=>true, 'data'=>$row));
+    } catch (Exception $e) {
+        error_log('ElimuHost TSO payment-plan lookup failed: '.$e->getMessage());
+        elimuTsoPaymentFail(500, 'Unable to retrieve payment plan');
+    }
+}
+
 function elimuTsoPaymentUpdateApplication($params) {
     $clientId = isset($params['client_id']) ? (int)$params['client_id'] : 0;
     $reference = isset($params['application_reference']) ? trim((string)$params['application_reference']) : '';
@@ -312,6 +338,9 @@ if ($action === 'SaveSchoolEligibilityPaymentPlan') {
 }
 if ($action === 'UpdateSchoolEligibilityApplication') {
     elimuTsoPaymentUpdateApplication($params);
+}
+if ($action === 'GetSchoolEligibilityPaymentPlan') {
+    elimuTsoPaymentGetPlan($params);
 }
 if ($action === 'NotifySchoolEligibilityApplication') {
     elimuTsoPaymentNotify($params);
