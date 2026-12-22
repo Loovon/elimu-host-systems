@@ -1,0 +1,189 @@
+<?php
+/**
+ * ElimuHost TSO payment-plan and notification actions.
+ * PHP 7.2 compatible. Included only by the authenticated private bridge.
+ *
+ * Required shared functions: getDatabaseConnection(), respond().
+ * Required existing eligibility helpers: elimuEligibilityReply(),
+ * elimuEligibilityFail(), elimuEligibilityGetApp().
+ */
+if (!isset($action) || !isset($params) || !is_array($params)) {
+    return;
+}
+
+function elimuTsoPaymentReply($status, $data) {
+    respond($status, $data);
+    exit;
+}
+
+function elimuTsoPaymentFail($status, $message) {
+    elimuTsoPaymentReply($status, array('success' => false, 'message' => $message));
+}
+
+function elimuTsoPaymentPlanSave($params) {
+    $clientId = isset($params['client_id']) ? (int)$params['client_id'] : 0;
+    $reference = isset($params['application_reference']) ? trim((string)$params['application_reference']) : '';
+    $package = isset($params['package']) ? (string)$params['package'] : '';
+    $plan = isset($params['payment_plan']) ? (string)$params['payment_plan'] : '';
+    $preference = isset($params['payment_preference']) ? (string)$params['payment_preference'] : '';
+    $amount = isset($params['installment_amount']) ? (float)$params['installment_amount'] : 0;
+    $currency = isset($params['currency']) ? strtoupper((string)$params['currency']) : '';
+
+    if ($clientId <= 0 || !preg_match('/^ELU-[A-F0-9]{16}$/', $reference) ||
+        !in_array($package, array('core','growth','excellence'), true) ||
+        !in_array($plan, array('annual','termly','monthly'), true) ||
+        !in_array($preference, array('pay_now','arrange_later'), true) ||
+        $currency !== 'KES' || !is_finite($amount) || $amount <= 0) {
+        elimuTsoPaymentFail(400, 'Invalid TSO payment-plan details');
+    }
+
+    $annual = array('core' => 35000, 'growth' => 50000, 'excellence' => 75000);
+    $divisor = $plan === 'annual' ? 1 : ($plan === 'termly' ? 3 : 12);
+    $expected = round($annual[$package] / $divisor, 2);
+    if (abs($amount - $expected) > 0.01) {
+        elimuTsoPaymentFail(400, 'The payment amount does not match the selected TSO package and plan');
+    }
+
+    try {
+        $pdo = getDatabaseConnection();
+        $app = elimuEligibilityGetApp($pdo, $reference, $clientId, true);
+        if (!$app || !in_array($app['status'], array('draft','more_information_required'), true)) {
+            elimuTsoPaymentFail(409, 'The application cannot be updated in its current state');
+        }
+
+        $stmt = $pdo->prepare(
+            "INSERT INTO school_eligibility_payment_plans
+                (application_reference, client_id, package, payment_plan, payment_preference,
+                 installment_amount, currency, payment_status, created_at, updated_at)
+             VALUES
+                (:reference, :client_id, :package, :plan, :preference,
+                 :amount, 'KES', :payment_status, UTC_TIMESTAMP(), UTC_TIMESTAMP())
+             ON DUPLICATE KEY UPDATE
+                package = VALUES(package),
+                payment_plan = VALUES(payment_plan),
+                payment_preference = VALUES(payment_preference),
+                installment_amount = VALUES(installment_amount),
+                payment_status = IF(payment_status = 'paid', payment_status, VALUES(payment_status)),
+                updated_at = UTC_TIMESTAMP()"
+        );
+        $stmt->execute(array(
+            ':reference' => $reference,
+            ':client_id' => $clientId,
+            ':package' => $package,
+            ':plan' => $plan,
+            ':preference' => $preference,
+            ':amount' => number_format($expected, 2, '.', ''),
+            ':payment_status' => $preference === 'pay_now' ? 'pending' : 'arrange_later'
+        ));
+
+        elimuTsoPaymentReply(200, array('success' => true, 'data' => array('saved' => true)));
+    } catch (Exception $e) {
+        error_log('ElimuHost TSO payment-plan save failed: ' . $e->getMessage());
+        elimuTsoPaymentFail(500, 'Unable to save the TSO payment plan');
+    }
+}
+
+function elimuTsoPaymentNotify($params) {
+    $clientId = isset($params['client_id']) ? (int)$params['client_id'] : 0;
+    $reference = isset($params['application_reference']) ? trim((string)$params['application_reference']) : '';
+    if ($clientId <= 0 || !preg_match('/^ELU-[A-F0-9]{16}$/', $reference)) {
+        elimuTsoPaymentFail(400, 'Invalid application notification reference');
+    }
+
+    try {
+        $pdo = getDatabaseConnection();
+        $app = elimuEligibilityGetApp($pdo, $reference, $clientId, false);
+        if (!$app || $app['status'] !== 'submitted') {
+            elimuTsoPaymentFail(409, 'Only submitted applications can be notified');
+        }
+
+        $query = $pdo->prepare(
+            "SELECT package, payment_plan, payment_preference, installment_amount,
+                    currency, payment_status, invoice_id, payment_reference,
+                    notification_status, notification_sent_at
+             FROM school_eligibility_payment_plans
+             WHERE application_reference = :reference AND client_id = :client_id LIMIT 1"
+        );
+        $query->execute(array(':reference' => $reference, ':client_id' => $clientId));
+        $plan = $query->fetch(PDO::FETCH_ASSOC);
+        if (!$plan) elimuTsoPaymentFail(404, 'Saved TSO payment plan was not found');
+
+        if ($plan['notification_status'] === 'sent' && !empty($plan['notification_sent_at'])) {
+            elimuTsoPaymentReply(200, array('success' => true, 'data' => array('sent' => true, 'status' => 'sent', 'already_sent' => true)));
+        }
+
+        $docs = $pdo->prepare('SELECT original_filename FROM school_eligibility_documents WHERE application_id = :id ORDER BY id');
+        $docs->execute(array(':id' => $app['id']));
+        $docNames = $docs->fetchAll(PDO::FETCH_COLUMN);
+        $safe = function($value) {
+            return str_replace(array("\r", "\n"), ' ', (string)$value);
+        };
+
+        $subject = 'New Elimu TSO school application: ' . $reference;
+        $lines = array(
+            'A school eligibility application has been submitted.',
+            '',
+            'Application reference: ' . $reference,
+            'Review status: ' . $app['status'],
+            'Domain requested: ' . $app['domain'],
+            'School name: ' . $app['school_name'],
+            'Registration / recognition number: ' . $app['registration_number'],
+            'Official school email: ' . $app['school_email'],
+            'School telephone: ' . $app['school_phone'],
+            'School category: ' . $app['school_type'],
+            'County: ' . $app['county'],
+            'Authorised contact: ' . $app['contact_name'],
+            'Contact role: ' . $app['contact_role'],
+            'TSO package: ' . ucfirst($plan['package']),
+            'Payment plan: ' . $plan['payment_plan'],
+            'Payment preference: ' . $plan['payment_preference'],
+            'Instalment amount: ' . $plan['currency'] . ' ' . number_format((float)$plan['installment_amount'], 2),
+            'Payment status: ' . $plan['payment_status'],
+            'WHMCS invoice: ' . ($plan['invoice_id'] ? '#' . $plan['invoice_id'] : 'Not created'),
+            'Paystack reference: ' . ($plan['payment_reference'] ? $plan['payment_reference'] : 'Not initialized'),
+            'Supporting documents: ' . (count($docNames) ? implode(', ', $docNames) : 'None uploaded'),
+            '',
+            'Eligibility review is separate from payment. Do not register the domain or activate the school site until the required review and operational gates have passed.'
+        );
+        $from = getenv('ELIMUHOST_TSO_FROM_EMAIL');
+        if (!$from || !filter_var($from, FILTER_VALIDATE_EMAIL)) {
+            $error = 'ELIMUHOST_TSO_FROM_EMAIL is not configured with a valid sender address';
+            $pdo->prepare("UPDATE school_eligibility_payment_plans SET notification_status='failed', notification_last_error=:error, updated_at=UTC_TIMESTAMP() WHERE application_reference=:reference")
+                ->execute(array(':error' => $error, ':reference' => $reference));
+            elimuTsoPaymentReply(200, array('success' => true, 'data' => array('sent' => false, 'status' => 'failed', 'reason' => 'Email sender is not configured')));
+        }
+
+        $headers = array(
+            'From: ElimuHost TSO <' . $safe($from) . '>',
+            'Reply-To: ' . $safe($from),
+            'MIME-Version: 1.0',
+            'Content-Type: text/plain; charset=UTF-8'
+        );
+        $body = implode("\n", $lines);
+        $sent = true;
+        foreach (array('tso-registrations@elimu.co.ke','tso-other-services@elimu.co.ke') as $recipient) {
+            $sent = mail($recipient, $subject, $body, implode("\r\n", $headers)) && $sent;
+        }
+
+        if ($sent) {
+            $pdo->prepare("UPDATE school_eligibility_payment_plans SET notification_status='sent', notification_sent_at=UTC_TIMESTAMP(), notification_last_error=NULL, updated_at=UTC_TIMESTAMP() WHERE application_reference=:reference")
+                ->execute(array(':reference' => $reference));
+            elimuTsoPaymentReply(200, array('success' => true, 'data' => array('sent' => true, 'status' => 'sent')));
+        }
+
+        $error = 'PHP mail() did not accept delivery to both TSO team inboxes';
+        $pdo->prepare("UPDATE school_eligibility_payment_plans SET notification_status='failed', notification_last_error=:error, updated_at=UTC_TIMESTAMP() WHERE application_reference=:reference")
+            ->execute(array(':error' => $error, ':reference' => $reference));
+        elimuTsoPaymentReply(200, array('success' => true, 'data' => array('sent' => false, 'status' => 'failed', 'reason' => 'Email delivery was not accepted by the mail transport')));
+    } catch (Exception $e) {
+        error_log('ElimuHost TSO application notification failed: ' . $e->getMessage());
+        elimuTsoPaymentFail(500, 'Unable to send the TSO application notification');
+    }
+}
+
+if ($action === 'SaveSchoolEligibilityPaymentPlan') {
+    elimuTsoPaymentPlanSave($params);
+}
+if ($action === 'NotifySchoolEligibilityApplication') {
+    elimuTsoPaymentNotify($params);
+}
