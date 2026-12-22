@@ -85,13 +85,13 @@ export async function POST(request: Request) {
   const contactRole = field(form, "contact_role", 100);
   const rawDomain = field(form, "domain", 253);
   const paymentPlan = field(form, "payment_plan", 20);
-  const paymentPreference = field(form, "payment_preference", 20);
+  const paymentPreferenceRaw = field(form, "payment_preference", 20);
 
   if (
     !schoolName || !registrationNumber || !schoolEmail || !schoolPhone ||
     !schoolType || !county || !contactName || !contactRole || !rawDomain ||
     !isTsoPackage(schoolPackage) || !isTsoPaymentPlan(paymentPlan) ||
-    !["pay_now", "arrange_later"].includes(paymentPreference ?? "")
+    !["pay_now", "arrange_later"].includes(paymentPreferenceRaw ?? "")
   ) {
     return reply(400, {
       success: false,
@@ -114,6 +114,8 @@ export async function POST(request: Request) {
       message: domainResult.error ?? "Enter a valid .sc.ke domain.",
     });
   }
+
+  const paymentPreference = paymentPreferenceRaw as "pay_now" | "arrange_later";
 
   const documents = form.getAll("documents");
   if (
@@ -285,7 +287,6 @@ export async function POST(request: Request) {
       itemdescription: `Elimu TSO ${TSO_PACKAGES[schoolPackage].name} package — ${paymentPlan} instalment (${applicationReference})`,
       itemamount: planAmount,
       paymentmethod: "banktransfer",
-      itemtaxed: 1,
     });
     if (!invoiceResult.success) {
       return reply(502, {
