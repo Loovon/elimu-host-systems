@@ -8,6 +8,7 @@ type ApplicationStatus = {
   status: string;
   review_notes: string | null;
   documents: Array<{ original_filename: string; mime_type: string; file_size: number; uploaded_at: string }>;
+  payment_plan?: { package: string; payment_plan: string; payment_preference: string; installment_amount: number; currency: string; payment_status: string; invoice_id: number | null; payment_reference: string | null } | null;
 };
 
 export function EligibilityPendingStatus({ reference }: { reference: string }) {
@@ -87,6 +88,7 @@ export function EligibilityPendingStatus({ reference }: { reference: string }) {
             <p>Your school eligibility application was not approved. Please contact ElimuHost support quoting your application reference for clarification.</p>
           )}
           <p style={{ color: "var(--color-muted)", fontSize: "var(--text-xs)" }}>This page checks for status updates automatically every 30 seconds while it remains open.</p>
+          {application.payment_plan && <div style={{ borderTop: "1px solid var(--color-border)", marginTop: "1rem", paddingTop: "1rem" }}><h2 style={{ fontSize: "var(--text-base)" }}>Payment summary</h2><p style={{ margin: ".25rem 0" }}><strong>{application.payment_plan.package.charAt(0).toUpperCase()+application.payment_plan.package.slice(1)}</strong> · {application.payment_plan.payment_plan} · {application.payment_plan.currency} {Number(application.payment_plan.installment_amount).toLocaleString("en-KE",{minimumFractionDigits:2,maximumFractionDigits:2})}</p><p style={{ color: "var(--color-muted)", fontSize: "var(--text-sm)" }}>Payment status: {application.payment_plan.payment_status}{application.payment_plan.invoice_id ? ` · Invoice #${application.payment_plan.invoice_id}` : ""}</p></div>}
           {application.documents.length > 0 && <h2 style={{ fontSize: "var(--text-base)", marginTop: "1.25rem" }}>Submitted documents</h2>}
           <ul style={{ paddingLeft: "1.25rem", fontSize: "var(--text-sm)" }}>
             {application.documents.map((doc, index) => <li key={index}>{doc.original_filename}</li>)}
@@ -95,7 +97,7 @@ export function EligibilityPendingStatus({ reference }: { reference: string }) {
       ) : null}
       <div style={{ display: "flex", gap: ".75rem", flexWrap: "wrap", marginTop: "1.25rem" }}>
         <a className="btn btn-secondary" href="/client-area">Client area</a>
-        <a className="btn btn-ghost" href="/school-eligibility">Back to eligibility</a>
+        <a className="btn btn-ghost" href={application ? `/school-eligibility?domain=${encodeURIComponent(application.domain)}&reference=${encodeURIComponent(reference)}` : "/school-eligibility"}>Edit application</a>
         <button className="btn btn-primary" type="button" onClick={() => window.location.reload()}>Refresh status</button>
       </div>
     </section>
