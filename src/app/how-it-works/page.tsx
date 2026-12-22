@@ -25,7 +25,7 @@ const steps = [
     number: "03",
     title: "Submit your school application",
     description:
-      "Provide your school's official details and an authorised contact. You can include supporting records with the application. ElimuHost uses the information to review the school's eligibility and the requested domain.",
+      "Provide your school&apos;s official details and an authorised contact. You can include supporting records with the application. ElimuHost uses the information to review the school's eligibility and the requested domain.",
   },
   {
     number: "04",
@@ -58,7 +58,7 @@ export default function HowItWorksPage() {
                 fontSize: "var(--text-sm)",
               }}
             >
-              A clear path to your school's online home
+              A clear path to your school&apos;s online home
             </p>
             <h1
               style={{
@@ -181,7 +181,7 @@ export default function HowItWorksPage() {
                   Ready to get your school started?
                 </h2>
                 <p style={{ color: "var(--color-muted)", margin: 0 }}>
-                  Explore the packages and begin your school's registration
+                  Explore the packages and begin your school&apos;s registration
                   when you are ready.
                 </p>
               </div>
