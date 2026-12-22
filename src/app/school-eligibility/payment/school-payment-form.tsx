@@ -4,29 +4,30 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { TSO_PACKAGES, type TsoPackage, type TsoPaymentPlan } from "@/lib/tso-packages";
 
-type Details={domain:string;school_name:string;status:string;payment_plan?:{payment_plan:string;payment_preference:string;installment_amount:number;currency:string;package:string}|null};
-const money=(value:number)=>new Intl.NumberFormat("en-KE",{style:"currency",currency:"KES",maximumFractionDigits:2}).format(value);
+type Details={domain:string;school_name:string;status:string;package?:string;payment_plan?:{payment_plan:string;payment_preference:string;installment_amount:number;currency:string;package:string}|null};
+const money=(value:number)=>new Intl.NumberFormat("en-KE",{style:"currency",currency:"KES",minimumFractionDigits:0,maximumFractionDigits:0}).format(value);
 
 export function SchoolPaymentForm({reference}:{reference:string}) {
  const router=useRouter();
  const [details,setDetails]=useState<Details|null>(null);
  const [plan,setPlan]=useState<TsoPaymentPlan>("annual");
+ const [selectedPackage,setSelectedPackage]=useState<TsoPackage|null>(null);
  const [preference,setPreference]=useState<"pay_now"|"arrange_later">("arrange_later");
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState("");
  useEffect(()=>{
   let active=true;
   fetch(`/api/school-eligibility/applications?reference=${encodeURIComponent(reference)}`,{cache:"no-store"})
-   .then(async r=>{const j=await r.json();if(!r.ok||!j.success)throw new Error(j.message||"Unable to load your saved application.");if(j.data.status==="submitted" && j.data.payment_plan?.payment_status==="paid")throw new Error("Your first instalment is already recorded as paid. Contact ElimuHost if you need to change your school details or billing schedule.");if(active){setDetails(j.data);if(j.data.payment_plan){if(["annual","termly","monthly"].includes(j.data.payment_plan.payment_plan))setPlan(j.data.payment_plan.payment_plan);if(["pay_now","arrange_later"].includes(j.data.payment_plan.payment_preference))setPreference(j.data.payment_plan.payment_preference);}}})
+   .then(async r=>{const j=await r.json();if(!r.ok||!j.success)throw new Error(j.message||"Unable to load your saved application.");if(j.data.status==="submitted" && j.data.payment_plan?.payment_status==="paid")throw new Error("Your first instalment is already recorded as paid. Contact ElimuHost if you need to change your school details or billing schedule.");if(active){setDetails(j.data);const savedPackage=j.data.payment_plan?.package||j.data.package;if(["core","growth","excellence"].includes(savedPackage))setSelectedPackage(savedPackage as TsoPackage);if(j.data.payment_plan){if(["annual","termly","monthly"].includes(j.data.payment_plan.payment_plan))setPlan(j.data.payment_plan.payment_plan);if(["pay_now","arrange_later"].includes(j.data.payment_plan.payment_preference))setPreference(j.data.payment_plan.payment_preference);}}})
    .catch(e=>{if(active)setError(e instanceof Error?e.message:"Unable to load application.");});
   return()=>{active=false};
  },[reference]);
- const pkg=(details?.payment_plan?.package||"growth") as TsoPackage;
- const amount=useMemo(()=>{const annual=TSO_PACKAGES[pkg]?.annual||50000;return plan==="annual"?annual:Math.round(annual/(plan==="termly"?3:12)*100)/100},[pkg,plan]);
+ const pkg=selectedPackage;
+ const amount=useMemo(()=>pkg? (plan==="annual"?TSO_PACKAGES[pkg].annual:Math.round((TSO_PACKAGES[pkg].annual/(plan==="termly"?3:12))/100)*100):0,[pkg,plan]);
  async function submit(){
   setBusy(true);setError("");
   try{
-   const response=await fetch("/api/school-eligibility/payment",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({application_reference:reference,payment_plan:plan,payment_preference:preference})});
+   const response=await fetch("/api/school-eligibility/payment",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({application_reference:reference,package:pkg,payment_plan:plan,payment_preference:preference})});
    const result=await response.json();
    if(!response.ok||!result.success)throw new Error(result.message||"Unable to save your payment choice.");
    if(result.data.authorization_url){window.location.assign(result.data.authorization_url);return;}
@@ -37,16 +38,26 @@ export function SchoolPaymentForm({reference}:{reference:string}) {
  const input:React.CSSProperties={width:"100%",padding:".8rem",border:"1px solid var(--color-border)",borderRadius:"var(--radius-sm)",background:"var(--color-bg)",color:"var(--color-text)",font:"inherit"};
  if(error&&!details)return <div className="card" role="alert"><p>{error}</p><Link className="btn btn-secondary" href={`/school-eligibility?reference=${encodeURIComponent(reference)}`}>Return to application</Link></div>;
  if(!details)return <p role="status">Loading your saved school details…</p>;
+ if(!pkg)return <div className="card" role="alert"><p>The package saved with this application is missing. Please return to the application and select a package before continuing.</p><Link className="btn btn-secondary" href={`/school-eligibility?reference=${encodeURIComponent(reference)}`}>Return to application</Link></div>;
  return <div>
   <div className="card" style={{marginBottom:"1rem"}}>
    <p style={{fontSize:"var(--text-xs)",color:"var(--color-muted)"}}>SCHOOL APPLICATION</p>
    <h2 style={{fontSize:"var(--text-lg)"}}>{details.school_name||"Your school"} · {details.domain}</h2>
    <p style={{margin:0,color:"var(--color-muted)"}}>Application reference: {reference}</p>
-   <p style={{marginTop:".75rem",fontWeight:700}}>Elimu TSO {TSO_PACKAGES[pkg]?.name||"Growth"}</p>
+   <p style={{marginTop:".75rem",fontWeight:700}}>Elimu TSO {TSO_PACKAGES[pkg].name}</p>
    <p style={{fontSize:"var(--text-sm)",color:"var(--color-muted)"}}>Package includes the ElimuCMS school website. No cPanel hosting account or domain registration is created at this step.</p>
   </div>
   <div className="card" style={{marginBottom:"1rem"}}>
-   <h2 style={{fontSize:"var(--text-lg)"}}>1. Select billing schedule</h2>
+   <h2 style={{fontSize:"var(--text-lg)"}}>1. Confirm or change your package</h2>
+   <p style={{fontSize:"var(--text-sm)",color:"var(--color-muted)"}}>Your original selection is preselected. You can change it here before submitting your payment arrangement.</p>
+   <label style={{display:"block",marginBottom:".75rem"}}><span style={{display:"block",fontWeight:600,marginBottom:".35rem"}}>Elimu TSO package</span>
+    <select value={pkg} onChange={e=>setSelectedPackage(e.target.value as TsoPackage)} style={input}>
+     <option value="core">Core — KSh 35,000/year</option>
+     <option value="growth">Growth — KSh 50,000/year</option>
+     <option value="excellence">Excellence — KSh 75,000/year</option>
+    </select>
+   </label>
+   <h2 style={{fontSize:"var(--text-lg)"}}>2. Select billing schedule</h2>
    <label style={{display:"block",marginBottom:".75rem"}}><span style={{display:"block",fontWeight:600,marginBottom:".35rem"}}>How would your school like to pay?</span>
     <select value={plan} onChange={e=>setPlan(e.target.value as TsoPaymentPlan)} style={input}>
      <option value="annual">Annually — one payment per year</option>
@@ -61,7 +72,7 @@ export function SchoolPaymentForm({reference}:{reference:string}) {
    </div>
   </div>
   <div className="card" style={{marginBottom:"1rem"}}>
-   <h2 style={{fontSize:"var(--text-lg)"}}>2. Choose when to pay</h2>
+   <h2 style={{fontSize:"var(--text-lg)"}}>3. Choose when to pay</h2>
    <label style={{display:"flex",gap:".75rem",alignItems:"flex-start",padding:"1rem",border:"1px solid var(--color-border)",borderRadius:"var(--radius-sm)",marginBottom:".75rem",cursor:"pointer"}}>
     <input type="radio" name="payment-preference" checked={preference==="pay_now"} onChange={()=>setPreference("pay_now")} style={{marginTop:".25rem"}}/>
     <span><strong>Pay the first instalment now</strong><br/><span style={{fontSize:"var(--text-sm)",color:"var(--color-muted)"}}>A standalone WHMCS invoice will be created and checked before you are redirected to Paystack.</span></span>
