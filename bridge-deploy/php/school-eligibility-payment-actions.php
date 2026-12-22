@@ -83,6 +83,58 @@ function elimuTsoPaymentPlanSave($params) {
     }
 }
 
+function elimuTsoPaymentUpdateApplication($params) {
+    $clientId = isset($params['client_id']) ? (int)$params['client_id'] : 0;
+    $reference = isset($params['application_reference']) ? trim((string)$params['application_reference']) : '';
+    $fields = array(
+        'school_name' => array('school_name', 180),
+        'registration_number' => array('registration_number', 100),
+        'school_email' => array('school_email', 180),
+        'school_phone' => array('school_phone', 40),
+        'school_type' => array('school_type', 30),
+        'county' => array('county', 80),
+        'contact_name' => array('contact_name', 120),
+        'contact_role' => array('contact_role', 100)
+    );
+    if ($clientId <= 0 || !preg_match('/^ELU-[A-F0-9]{16}$/', $reference)) {
+        elimuTsoPaymentFail(400, 'Invalid application update details');
+    }
+    $values = array();
+    foreach ($fields as $input => $spec) {
+        $value = isset($params[$input]) ? trim((string)$params[$input]) : '';
+        if ($value === '' || strlen($value) > $spec[1]) {
+            elimuTsoPaymentFail(400, 'Please complete all required school and contact fields');
+        }
+        $values[$spec[0]] = $value;
+    }
+    if (!filter_var($values['school_email'], FILTER_VALIDATE_EMAIL) ||
+        !in_array($values['school_type'], array('public','private','faith_based','other'), true)) {
+        elimuTsoPaymentFail(400, 'Invalid school email or category');
+    }
+    try {
+        $pdo = getDatabaseConnection();
+        $app = elimuEligibilityGetApp($pdo, $reference, $clientId, true);
+        if (!$app || !in_array($app['status'], array('draft','more_information_required'), true)) {
+            elimuTsoPaymentFail(409, 'Only draft or information-requested applications can be edited');
+        }
+        $set = array();
+        $bind = array(':id' => $app['id']);
+        foreach ($values as $key => $value) {
+            $set[] = $key . ' = :' . $key;
+            $bind[':' . $key] = $value;
+        }
+        $stmt = $pdo->prepare(
+            'UPDATE school_eligibility_applications SET ' . implode(', ', $set) .
+            ', updated_at = UTC_TIMESTAMP() WHERE id = :id'
+        );
+        $stmt->execute($bind);
+        elimuTsoPaymentReply(200, array('success'=>true, 'data'=>array('updated'=>true)));
+    } catch (Exception $e) {
+        error_log('ElimuHost school application update failed: '.$e->getMessage());
+        elimuTsoPaymentFail(500, 'Unable to update the school application');
+    }
+}
+
 function elimuTsoPaymentAttachInvoice($params) {
     $clientId = isset($params['client_id']) ? (int)$params['client_id'] : 0;
     $reference = isset($params['application_reference']) ? trim((string)$params['application_reference']) : '';
@@ -257,6 +309,9 @@ function elimuTsoPaymentNotify($params) {
 
 if ($action === 'SaveSchoolEligibilityPaymentPlan') {
     elimuTsoPaymentPlanSave($params);
+}
+if ($action === 'UpdateSchoolEligibilityApplication') {
+    elimuTsoPaymentUpdateApplication($params);
 }
 if ($action === 'NotifySchoolEligibilityApplication') {
     elimuTsoPaymentNotify($params);
