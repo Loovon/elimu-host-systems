@@ -634,6 +634,21 @@ export async function markPaystackPaymentForReconciliation(input: {
   );
 }
 
+export async function markSchoolEligibilityPaymentPaid(input: {
+  clientId: number;
+  applicationReference: string;
+  paymentReference: string;
+}) {
+  return bridgePost<{ updated: boolean }>(
+    "MarkSchoolEligibilityPaymentPaid",
+    {
+      client_id: input.clientId,
+      application_reference: input.applicationReference,
+      payment_reference: input.paymentReference,
+    }
+  );
+}
+
 // ── Domain registration payment recording (bridge-backed) ───────
 
 export interface RecordDomainPaymentResult {
