@@ -25,7 +25,7 @@ const steps = [
     number: "03",
     title: "Submit your school application",
     description:
-      "Provide your school&apos;s official details and an authorised contact. You can include supporting records with the application. ElimuHost uses the information to review the school's eligibility and the requested domain.",
+      "Provide your school's official details and an authorised contact. You can include supporting records with the application. ElimuHost uses the information to review the school's eligibility and the requested domain.",
   },
   {
     number: "04",
