@@ -4,6 +4,8 @@ import { getSession } from "@/lib/whmcs/session";
 import { getPaystackPayment, getInvoice } from "@/lib/whmcs/actions";
 import { redirect, notFound } from "next/navigation";
 
+export const instant = false;
+
 export const metadata = {
   title: "TSO Payment Status | ElimuHost",
   description: "Check your Elimu TSO package payment.",
