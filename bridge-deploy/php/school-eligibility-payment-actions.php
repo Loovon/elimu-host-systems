@@ -339,7 +339,8 @@ function elimuTsoPaymentNotify($params) {
         $query = $pdo->prepare(
             "SELECT package, payment_plan, payment_preference, installment_amount,
                     currency, payment_status, invoice_id, payment_reference,
-                    notification_status, notification_sent_at
+                    notification_status, notification_sent_at,
+                    notification_registrations_sent, notification_other_services_sent
              FROM school_eligibility_payment_plans
              WHERE application_reference = :reference AND client_id = :client_id LIMIT 1"
         );
@@ -399,21 +400,37 @@ function elimuTsoPaymentNotify($params) {
             'Content-Type: text/plain; charset=UTF-8'
         );
         $body = implode("\n", $lines);
-        $sent = true;
-        foreach (array('tso-registrations@elimu.co.ke','tso-other-services@elimu.co.ke') as $recipient) {
-            $sent = mail($recipient, $subject, $body, implode("\r\n", $headers)) && $sent;
+        $recipients = array(
+            'registrations' => 'tso-registrations@elimu.co.ke',
+            'other_services' => 'tso-other-services@elimu.co.ke'
+        );
+        $sentAll = true;
+        $errors = array();
+        foreach ($recipients as $column => $recipient) {
+            $sentColumn = 'notification_' . $column . '_sent';
+            if ((int)$plan[$sentColumn] === 1) {
+                continue;
+            }
+            $accepted = mail($recipient, $subject, $body, implode("\r\n", $headers));
+            if ($accepted) {
+                $pdo->prepare("UPDATE school_eligibility_payment_plans SET " . $sentColumn . "=1, updated_at=UTC_TIMESTAMP() WHERE application_reference=:reference")
+                    ->execute(array(':reference' => $reference));
+            } else {
+                $sentAll = false;
+                $errors[] = $column;
+            }
         }
 
-        if ($sent) {
+        if ($sentAll) {
             $pdo->prepare("UPDATE school_eligibility_payment_plans SET notification_status='sent', notification_sent_at=UTC_TIMESTAMP(), notification_last_error=NULL, updated_at=UTC_TIMESTAMP() WHERE application_reference=:reference")
                 ->execute(array(':reference' => $reference));
             elimuTsoPaymentReply(200, array('success' => true, 'data' => array('sent' => true, 'status' => 'sent')));
         }
 
-        $error = 'PHP mail() did not accept delivery to both TSO team inboxes';
-        $pdo->prepare("UPDATE school_eligibility_payment_plans SET notification_status='failed', notification_last_error=:error, updated_at=UTC_TIMESTAMP() WHERE application_reference=:reference")
+        $error = 'Mail transport did not accept delivery to: ' . implode(', ', $errors);
+        $pdo->prepare("UPDATE school_eligibility_payment_plans SET notification_status='partial', notification_last_error=:error, updated_at=UTC_TIMESTAMP() WHERE application_reference=:reference")
             ->execute(array(':error' => $error, ':reference' => $reference));
-        elimuTsoPaymentReply(200, array('success' => true, 'data' => array('sent' => false, 'status' => 'failed', 'reason' => 'Email delivery was not accepted by the mail transport')));
+        elimuTsoPaymentReply(200, array('success' => true, 'data' => array('sent' => false, 'status' => 'partial', 'reason' => 'One or more team notifications require retry')));
     } catch (Exception $e) {
         error_log('ElimuHost TSO application notification failed: ' . $e->getMessage());
         elimuTsoPaymentFail(500, 'Unable to send the TSO application notification');
