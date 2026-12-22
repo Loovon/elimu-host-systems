@@ -1,6 +1,3 @@
-ALTER TABLE school_eligibility_applications
-  ADD COLUMN package VARCHAR(20) NULL AFTER contact_role;
-
 CREATE TABLE IF NOT EXISTS school_eligibility_payment_plans (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   application_reference VARCHAR(40) NOT NULL,
