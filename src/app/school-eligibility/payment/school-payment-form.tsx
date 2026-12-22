@@ -18,7 +18,7 @@ export function SchoolPaymentForm({reference}:{reference:string}) {
  useEffect(()=>{
   let active=true;
   fetch(`/api/school-eligibility/applications?reference=${encodeURIComponent(reference)}`,{cache:"no-store"})
-   .then(async r=>{const j=await r.json();if(!r.ok||!j.success)throw new Error(j.message||"Unable to load your saved application.");if(j.data.status==="submitted" && j.data.payment_plan?.payment_status==="paid")throw new Error("Your first instalment is already recorded as paid. Contact ElimuHost if you need to change your school details or billing schedule.");if(active){setDetails(j.data);const savedPackage=j.data.payment_plan?.package||j.data.package;if(["core","growth","excellence","to_be_confirmed"].includes(savedPackage))setSelectedPackage(savedPackage as TsoPackage|"to_be_confirmed");if(j.data.payment_plan){if(["annual","termly","monthly"].includes(j.data.payment_plan.payment_plan))setPlan(j.data.payment_plan.payment_plan);if(["pay_now","arrange_later"].includes(j.data.payment_plan.payment_preference))setPreference(j.data.payment_plan.payment_preference);}}})
+   .then(async r=>{const j=await r.json();if(!r.ok||!j.success)throw new Error(j.message||"Unable to load your saved application.");if(j.data.status==="submitted" && j.data.payment_plan?.payment_status==="paid")throw new Error("Your first instalment is already recorded as paid. Contact ElimuHost if you need to change your school details or billing schedule.");if(active){setDetails(j.data);const savedPackage=j.data.payment_plan?.package||j.data.package;if(["core","growth","excellence","to_be_confirmed"].includes(savedPackage))setSelectedPackage(savedPackage as TsoPackage|"to_be_confirmed");\n   else setPreference("arrange_later");if(j.data.payment_plan){if(["annual","termly","monthly"].includes(j.data.payment_plan.payment_plan))setPlan(j.data.payment_plan.payment_plan);if(["pay_now","arrange_later"].includes(j.data.payment_plan.payment_preference))setPreference(j.data.payment_plan.payment_preference);}}})
    .catch(e=>{if(active)setError(e instanceof Error?e.message:"Unable to load application.");});
   return()=>{active=false};
  },[reference]);
@@ -51,7 +51,7 @@ export function SchoolPaymentForm({reference}:{reference:string}) {
    <h2 style={{fontSize:"var(--text-lg)"}}>1. Confirm or change your package</h2>
    <p style={{fontSize:"var(--text-sm)",color:"var(--color-muted)"}}>Your original selection is preselected when available. If it was not saved, you can still submit your payment arrangement and the Elimu TSO team will confirm the package and amount with your school.</p>
    <label style={{display:"block",marginBottom:".75rem"}}><span style={{display:"block",fontWeight:600,marginBottom:".35rem"}}>Elimu TSO package</span>
-    <select value={pkg} onChange={e=>setSelectedPackage(e.target.value as TsoPackage)} style={input}>
+    <select value={pkg} onChange={e=>{const value=e.target.value as TsoPackage|"to_be_confirmed";setSelectedPackage(value);if(value==="to_be_confirmed")setPreference("arrange_later");}} style={input}>
      <option value="core">Core — KSh 35,000/year</option>
      <option value="growth">Growth — KSh 50,000/year</option>
      <option value="excellence">Excellence — KSh 75,000/year</option>\n     <option value="to_be_confirmed">I would like the Elimu TSO team to confirm my package</option>
