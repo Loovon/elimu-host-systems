@@ -407,6 +407,14 @@ export async function GET(request: Request) {
     domain: string;
     status: string;
     review_notes: string | null;
+    school_name: string;
+    registration_number: string;
+    school_email: string;
+    school_phone: string;
+    school_type: string;
+    county: string;
+    contact_name: string;
+    contact_role: string;
     documents: Array<{ original_filename: string; mime_type: string; file_size: number; uploaded_at: string }>;
   }>("GetSchoolEligibilityApplication", {
     client_id: session.clientId,
@@ -417,5 +425,65 @@ export async function GET(request: Request) {
     return reply(502, { success: false, message: "We couldn't retrieve the application status. Please try again." });
   }
 
-  return reply(200, { success: true, data: result.data });
+  const plan = await bridgePost<{
+    package: string;
+    payment_plan: string;
+    payment_preference: string;
+    installment_amount: number;
+    currency: string;
+    payment_status: string;
+    invoice_id: number | null;
+    payment_reference: string | null;
+    notification_status: string;
+  }>("GetSchoolEligibilityPaymentPlan", {
+    client_id: session.clientId,
+    application_reference: reference,
+  });
+
+  return reply(200, {
+    success: true,
+    data: {
+      ...result.data,
+      payment_plan: plan.success ? plan.data : null,
+    },
+  });
+}
+
+export async function PATCH(request: Request) {
+  const session = await getSession();
+  if (!session || !Number.isSafeInteger(session.clientId) || session.clientId <= 0) {
+    return reply(401, { success: false, message: "Please sign in to edit this application." });
+  }
+
+  let body: Record<string, unknown>;
+  try {
+    body = await request.json() as Record<string, unknown>;
+  } catch {
+    return reply(400, { success: false, message: "Invalid application update." });
+  }
+
+  const reference = typeof body.application_reference === "string" ? body.application_reference.trim() : "";
+  if (!/^ELU-[A-F0-9]{16}$/.test(reference)) {
+    return reply(400, { success: false, message: "A valid application reference is required." });
+  }
+
+  const fields = ["school_name","registration_number","school_email","school_phone","school_type","county","contact_name","contact_role"] as const;
+  const values: Record<string, string | number> = { client_id: session.clientId, application_reference: reference };
+  for (const key of fields) {
+    const value = typeof body[key] === "string" ? body[key].trim() : "";
+    if (!value || value.length > ({ school_name:180, registration_number:100, school_email:180, school_phone:40, school_type:30, county:80, contact_name:120, contact_role:100 }[key])) {
+      return reply(400, { success: false, message: "Please complete all school and authorised-contact fields." });
+    }
+    values[key] = value;
+  }
+  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(String(values.school_email)) ||
+      !["public","private","faith_based","other"].includes(String(values.school_type))) {
+    return reply(400, { success: false, message: "Check the school email and category." });
+  }
+
+  const updated = await bridgePost<{ updated: boolean }>("UpdateSchoolEligibilityApplication", values);
+  if (!updated.success || updated.data.updated !== true) {
+    return reply(409, { success: false, message: "This application cannot be edited in its current state. Only drafts and applications requiring more information can be changed." });
+  }
+  return reply(200, { success: true, data: { updated: true } });
 }
