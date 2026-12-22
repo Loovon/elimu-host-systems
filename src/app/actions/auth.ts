@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect }        from "next/navigation";
-import { addClient, validateLogin as whmcsValidateLogin } from "@/lib/whmcs/actions";
+import { addClient, validateLogin as whmcsValidateLogin, getClientsDetailsByEmail } from "@/lib/whmcs/actions";
 import { createSession, clearSession }                    from "@/lib/whmcs/session";
 import { validateRegister, validateLogin, type RegisterInput, type FieldError } from "@/lib/whmcs/validate";
 
@@ -103,7 +103,25 @@ export async function loginAction(
     return { errors: [], general: result.userMessage, twoFactorNeeded: false };
   }
 
-  const ok = await createSession(result.data.userid);
+  // WHMCS ValidateLogin returns a user ID. The client-area session must
+  // contain the owning client ID used by GetClientsDetails and invoice APIs.
+  const clientResult = await getClientsDetailsByEmail(email.trim().toLowerCase());
+  const client = clientResult.success ? clientResult.data.client : null;
+  if (!client || !Number.isSafeInteger(Number(client.id)) || Number(client.id) <= 0 ||
+      String(client.email ?? "").trim().toLowerCase() !== email.trim().toLowerCase()) {
+    console.error("[Auth] Login validated but WHMCS client could not be resolved by primary email", {
+      lookupSucceeded: clientResult.success,
+      returnedClientId: client ? Number.isSafeInteger(Number(client.id)) && Number(client.id) > 0 : false,
+      emailMatched: client ? String(client.email ?? "").trim().toLowerCase() === email.trim().toLowerCase() : false,
+    });
+    return {
+      errors: [],
+      general: "Your login was accepted, but we could not load your WHMCS client account. Please try again or contact support.",
+      twoFactorNeeded: false,
+    };
+  }
+
+  const ok = await createSession(Number(client.id));
   if (!ok) {
     return {
       errors: [],
