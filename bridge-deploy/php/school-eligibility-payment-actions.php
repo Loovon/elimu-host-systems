@@ -207,6 +207,93 @@ function elimuTsoPaymentAttachInvoice($params) {
     }
 }
 
+function elimuTsoPaymentCompleteVerified($params) {
+    $clientId = isset($params['client_id']) ? (int)$params['client_id'] : 0;
+    $reference = isset($params['application_reference']) ? trim((string)$params['application_reference']) : '';
+    $paymentReference = isset($params['payment_reference']) ? trim((string)$params['payment_reference']) : '';
+    $transactionId = isset($params['transaction_id']) ? trim((string)$params['transaction_id']) : '';
+    if ($clientId <= 0 || !preg_match('/^ELU-[A-F0-9]{16}$/', $reference) ||
+        !preg_match('/^EH-[0-9]+-[0-9a-f-]{36}$/i', $paymentReference) ||
+        !preg_match('/^[0-9]{1,64}$/', $transactionId)) {
+        elimuTsoPaymentFail(400, 'Invalid verified TSO payment details');
+    }
+    $pdo = null;
+    try {
+        $pdo = getDatabaseConnection();
+        $pdo->beginTransaction();
+
+        $paymentQuery = $pdo->prepare(
+            "SELECT reference, invoice_id, client_id, payment_type, order_id, status, paystack_transaction_id
+             FROM paystack_payments WHERE reference=:reference FOR UPDATE"
+        );
+        $paymentQuery->execute(array(':reference'=>$paymentReference));
+        $payment = $paymentQuery->fetch(PDO::FETCH_ASSOC);
+        if (!$payment || $payment['payment_type'] !== 'tso' || $payment['order_id'] !== null ||
+            (int)$payment['client_id'] !== $clientId || $payment['status'] !== 'processing' ||
+            ($payment['paystack_transaction_id'] !== null && $payment['paystack_transaction_id'] !== $transactionId)) {
+            $pdo->rollBack();
+            elimuTsoPaymentFail(409, 'TSO payment ledger is not eligible for completion');
+        }
+
+        $planQuery = $pdo->prepare(
+            "SELECT invoice_id, payment_reference, payment_status
+             FROM school_eligibility_payment_plans
+             WHERE application_reference=:application_reference AND client_id=:client_id
+             FOR UPDATE"
+        );
+        $planQuery->execute(array(':application_reference'=>$reference, ':client_id'=>$clientId));
+        $plan = $planQuery->fetch(PDO::FETCH_ASSOC);
+        if (!$plan || (int)$plan['invoice_id'] !== (int)$payment['invoice_id'] ||
+            $plan['payment_reference'] !== $paymentReference ||
+            !in_array($plan['payment_status'], array('pending','paid'), true)) {
+            $pdo->rollBack();
+            elimuTsoPaymentFail(409, 'TSO payment does not match the saved application invoice');
+        }
+
+        $updatePayment = $pdo->prepare(
+            "UPDATE paystack_payments
+             SET status='succeeded', paystack_transaction_id=:transaction_id,
+                 paystack_status='success', verified_at=COALESCE(verified_at, UTC_TIMESTAMP()),
+                 whmcs_recorded_at=COALESCE(whmcs_recorded_at, UTC_TIMESTAMP()),
+                 last_error=NULL, updated_at=UTC_TIMESTAMP()
+             WHERE reference=:reference AND payment_type='tso'
+               AND client_id=:client_id AND invoice_id=:invoice_id
+               AND order_id IS NULL AND status='processing'
+               AND (paystack_transaction_id IS NULL OR paystack_transaction_id=:same_transaction)"
+        );
+        $updatePayment->execute(array(
+            ':transaction_id'=>$transactionId,
+            ':reference'=>$paymentReference,
+            ':client_id'=>$clientId,
+            ':invoice_id'=>(int)$payment['invoice_id'],
+            ':same_transaction'=>$transactionId
+        ));
+
+        $updatePlan = $pdo->prepare(
+            "UPDATE school_eligibility_payment_plans
+             SET payment_status='paid', updated_at=UTC_TIMESTAMP()
+             WHERE application_reference=:application_reference AND client_id=:client_id
+               AND payment_reference=:payment_reference"
+        );
+        $updatePlan->execute(array(
+            ':application_reference'=>$reference,
+            ':client_id'=>$clientId,
+            ':payment_reference'=>$paymentReference
+        ));
+
+        if ($updatePayment->rowCount() !== 1 && $payment['status'] !== 'succeeded') {
+            $pdo->rollBack();
+            elimuTsoPaymentFail(409, 'Could not complete TSO payment ledger');
+        }
+        $pdo->commit();
+        elimuTsoPaymentReply(200, array('success'=>true, 'data'=>array('completed'=>true, 'status'=>'succeeded')));
+    } catch (Exception $e) {
+        if ($pdo && $pdo->inTransaction()) $pdo->rollBack();
+        error_log('ElimuHost verified TSO completion failed: '.$e->getMessage());
+        elimuTsoPaymentFail(500, 'Unable to complete verified TSO payment');
+    }
+}
+
 function elimuTsoPaymentMarkPaid($params) {
     $clientId = isset($params['client_id']) ? (int)$params['client_id'] : 0;
     $reference = isset($params['application_reference']) ? trim((string)$params['application_reference']) : '';
@@ -350,4 +437,7 @@ if ($action === 'AttachSchoolEligibilityPaymentInvoice') {
 }
 if ($action === 'MarkSchoolEligibilityPaymentPaid') {
     elimuTsoPaymentMarkPaid($params);
+}
+if ($action === 'CompleteVerifiedTsoPaystackPayment') {
+    elimuTsoPaymentCompleteVerified($params);
 }
