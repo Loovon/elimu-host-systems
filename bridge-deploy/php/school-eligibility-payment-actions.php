@@ -28,6 +28,11 @@ function elimuTsoPaymentPlanSave($params) {
     $preference = isset($params['payment_preference']) ? (string)$params['payment_preference'] : '';
     $amount = isset($params['installment_amount']) ? (float)$params['installment_amount'] : 0;
     $currency = isset($params['currency']) ? strtoupper((string)$params['currency']) : '';
+    $paymentMethod = isset($params['payment_method']) ? trim((string)$params['payment_method']) : '';
+    $paymentDetails = isset($params['payment_details']) ? trim((string)$params['payment_details']) : '';
+    if (!in_array($paymentMethod, array('', 'not_available', 'mpesa', 'bank_transfer', 'cheque', 'cash', 'other'), true) || strlen($paymentDetails) > 1500) {
+        elimuTsoPaymentFail(400, 'Invalid preferred payment details');
+    }
 
     if ($clientId <= 0 || !preg_match('/^ELU-[A-F0-9]{16}$/', $reference) ||
         !in_array($package, array('core','growth','excellence','to_be_confirmed'), true) ||
@@ -68,16 +73,18 @@ function elimuTsoPaymentPlanSave($params) {
         $stmt = $pdo->prepare(
             "INSERT INTO school_eligibility_payment_plans
                 (application_reference, client_id, package, payment_plan, payment_preference,
-                 installment_amount, currency, payment_status, created_at, updated_at)
+                 installment_amount, currency, payment_status, payment_method, payment_details, created_at, updated_at)
              VALUES
                 (:reference, :client_id, :package, :plan, :preference,
-                 :amount, 'KES', :payment_status, UTC_TIMESTAMP(), UTC_TIMESTAMP())
+                 :amount, 'KES', :payment_status, :payment_method, :payment_details, UTC_TIMESTAMP(), UTC_TIMESTAMP())
              ON DUPLICATE KEY UPDATE
                 package = VALUES(package),
                 payment_plan = VALUES(payment_plan),
                 payment_preference = VALUES(payment_preference),
                 installment_amount = VALUES(installment_amount),
                 payment_status = IF(payment_status = 'paid', payment_status, VALUES(payment_status)),
+                payment_method = VALUES(payment_method),
+                payment_details = VALUES(payment_details),
                 updated_at = UTC_TIMESTAMP()"
         );
         $stmt->execute(array(
@@ -87,7 +94,9 @@ function elimuTsoPaymentPlanSave($params) {
             ':plan' => $plan,
             ':preference' => $preference,
             ':amount' => number_format($expected, 0, '.', ''),
-            ':payment_status' => $preference === 'pay_now' ? 'pending' : 'arrange_later'
+            ':payment_status' => $preference === 'pay_now' ? 'pending' : 'arrange_later',
+            ':payment_method' => $paymentMethod,
+            ':payment_details' => $paymentDetails
         ));
 
         elimuTsoPaymentReply(200, array('success' => true, 'data' => array('saved' => true)));
@@ -433,6 +442,8 @@ function elimuTsoPaymentNotify($params) {
             'TSO package' => $plan['package'] === 'to_be_confirmed' ? 'To be confirmed with Elimu TSO' : ucfirst($plan['package']),
             'Payment schedule' => ucfirst($plan['payment_plan']),
             'Payment preference' => $plan['payment_preference'] === 'pay_now' ? 'Pay first instalment now' : 'Arrange payment with Elimu TSO',
+            'Preferred payment method' => !empty($plan['payment_method']) ? $plan['payment_method'] : 'Not specified',
+            'School payment details / instructions' => !empty($plan['payment_details']) ? $plan['payment_details'] : 'None provided',
             'Instalment amount' => $plan['package'] === 'to_be_confirmed' ? 'To be confirmed by Elimu TSO' : $plan['currency'] . ' ' . number_format((float)$plan['installment_amount'], 0),
             'Payment status' => $plan['payment_status'],
             'WHMCS invoice' => $plan['invoice_id'] ? '#' . $plan['invoice_id'] : 'Not created',
