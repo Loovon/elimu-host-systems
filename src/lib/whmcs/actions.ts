@@ -211,6 +211,7 @@ export interface CreateInvoiceInput {
   itemdescription: string;
   itemamount: number;
   paymentmethod: string;
+  itemtaxed?: 0 | 1;
 }
 
 export async function createInvoice(
@@ -223,7 +224,7 @@ export async function createInvoice(
     autoapplycredit: 0,
     itemdescription1: input.itemdescription,
     itemamount1: input.itemamount,
-    itemtaxed1: 0,
+    itemtaxed1: input.itemtaxed ?? 0,
   });
 }
 
