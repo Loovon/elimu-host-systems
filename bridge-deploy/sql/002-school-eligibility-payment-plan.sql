@@ -11,6 +11,8 @@ CREATE TABLE IF NOT EXISTS school_eligibility_payment_plans (
   invoice_id BIGINT UNSIGNED DEFAULT NULL,
   payment_reference VARCHAR(100) DEFAULT NULL,
   notification_status VARCHAR(20) NOT NULL DEFAULT 'pending',
+  notification_registrations_sent TINYINT(1) NOT NULL DEFAULT 0,
+  notification_other_services_sent TINYINT(1) NOT NULL DEFAULT 0,
   notification_sent_at DATETIME DEFAULT NULL,
   notification_last_error VARCHAR(500) DEFAULT NULL,
   created_at DATETIME NOT NULL,
