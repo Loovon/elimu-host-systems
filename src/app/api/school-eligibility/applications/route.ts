@@ -256,6 +256,7 @@ export async function GET(request: Request) {
   const result = await bridgePost<{
     application_reference: string;
     domain: string;
+    package: string;
     status: string;
     review_notes: string | null;
     school_name: string;
@@ -276,7 +277,7 @@ export async function GET(request: Request) {
     return reply(502, { success: false, message: "We couldn't retrieve the application status. Please try again." });
   }
 
-  const plan = await bridgePost<{
+  let plan = await bridgePost<{
     package: string;
     payment_plan: string;
     payment_preference: string;
@@ -290,6 +291,38 @@ export async function GET(request: Request) {
     client_id: session.clientId,
     application_reference: reference,
   });
+
+  // Backfill a missing payment-plan row for applications created before the
+  // separate payment step existed. Only do this when the application itself
+  // contains a valid package; never guess a package or hide bridge failures.
+  if (!plan.success && isTsoPackage(result.data.package)) {
+    const amount = tsoInstallmentAmount(result.data.package, "annual");
+    const createdPlan = await bridgePost<{ saved: boolean }>("SaveSchoolEligibilityPaymentPlan", {
+      client_id: session.clientId,
+      application_reference: reference,
+      package: result.data.package,
+      payment_plan: "annual",
+      payment_preference: "arrange_later",
+      installment_amount: amount,
+      currency: "KES",
+    });
+    if (createdPlan.success && createdPlan.data.saved === true) {
+      plan = await bridgePost<{
+        package: string;
+        payment_plan: string;
+        payment_preference: string;
+        installment_amount: number;
+        currency: string;
+        payment_status: string;
+        invoice_id: number | null;
+        payment_reference: string | null;
+        notification_status: string;
+      }>("GetSchoolEligibilityPaymentPlan", {
+        client_id: session.clientId,
+        application_reference: reference,
+      });
+    }
+  }
 
   return reply(200, {
     success: true,
