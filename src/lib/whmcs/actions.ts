@@ -458,7 +458,7 @@ export interface CreatePaystackPaymentInput {
   reference: string;
   invoice_id: number;
   order_id: number | null;
-  payment_type?: "hosting" | "domain_registration";
+  payment_type?: "hosting" | "domain_registration" | "tso";
   client_id: number;
   amount_subunit: number;
   currency: "KES" | "USD";
@@ -502,7 +502,7 @@ export interface PaystackPaymentRecord {
   reference: string;
   invoice_id: number;
   order_id: number | null;
-  payment_type: "hosting" | "domain_registration";
+  payment_type: "hosting" | "domain_registration" | "tso";
   client_id: number;
   amount_subunit: number;
   currency: "KES" | "USD";
