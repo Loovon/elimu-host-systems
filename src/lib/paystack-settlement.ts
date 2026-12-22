@@ -15,6 +15,7 @@ import {
   eppDomainRegister,
   type WhmcsOrder,
   markPaystackPaymentForReconciliation,
+  markSchoolEligibilityPaymentPaid,
   type PaystackPaymentRecord,
   type WhmcsTransaction,
 } from "@/lib/whmcs/actions";
@@ -677,6 +678,28 @@ export async function settlePaystackPayment(
       return flagForReconciliation(
         reference,
         "The TSO invoice was recorded in WHMCS, but its payment ledger could not be completed."
+      );
+    }
+
+    const metadata = parsePaystackMetadata(transaction.metadata);
+    const applicationReference = metadata && typeof metadata.applicationReference === "string"
+      ? metadata.applicationReference : "";
+    if (!/^ELU-[A-F0-9]{16}$/.test(applicationReference)) {
+      return flagForReconciliation(
+        reference,
+        "The verified TSO payment did not contain a valid school application reference."
+      );
+    }
+
+    const applicationPaid = await markSchoolEligibilityPaymentPaid({
+      clientId: payment.client_id,
+      applicationReference,
+      paymentReference: reference,
+    });
+    if (!applicationPaid.success || applicationPaid.data.updated !== true) {
+      return flagForReconciliation(
+        reference,
+        "The WHMCS payment was recorded, but the TSO application payment status could not be updated."
       );
     }
 
