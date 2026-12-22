@@ -83,6 +83,80 @@ function elimuTsoPaymentPlanSave($params) {
     }
 }
 
+function elimuTsoPaymentAttachInvoice($params) {
+    $clientId = isset($params['client_id']) ? (int)$params['client_id'] : 0;
+    $reference = isset($params['application_reference']) ? trim((string)$params['application_reference']) : '';
+    $invoiceId = isset($params['invoice_id']) ? (int)$params['invoice_id'] : 0;
+    $paymentReference = isset($params['payment_reference']) ? trim((string)$params['payment_reference']) : '';
+    if ($clientId <= 0 || $invoiceId <= 0 ||
+        !preg_match('/^ELU-[A-F0-9]{16}$/', $reference) ||
+        !preg_match('/^EH-[0-9]+-[0-9a-f-]{36}$/i', $paymentReference)) {
+        elimuTsoPaymentFail(400, 'Invalid invoice attachment details');
+    }
+    try {
+        $pdo = getDatabaseConnection();
+        $app = elimuEligibilityGetApp($pdo, $reference, $clientId, true);
+        if (!$app || $app['status'] !== 'submitted') {
+            elimuTsoPaymentFail(409, 'Application is not ready for invoice attachment');
+        }
+        $stmt = $pdo->prepare(
+            "UPDATE school_eligibility_payment_plans
+             SET invoice_id = :invoice_id, payment_reference = :payment_reference,
+                 payment_status = 'pending', updated_at = UTC_TIMESTAMP()
+             WHERE application_reference = :reference AND client_id = :client_id
+               AND (invoice_id IS NULL OR invoice_id = :same_invoice)
+               AND (payment_reference IS NULL OR payment_reference = :same_reference)"
+        );
+        $stmt->execute(array(
+            ':invoice_id' => $invoiceId,
+            ':payment_reference' => $paymentReference,
+            ':reference' => $reference,
+            ':client_id' => $clientId,
+            ':same_invoice' => $invoiceId,
+            ':same_reference' => $paymentReference
+        ));
+        if ($stmt->rowCount() === 1) {
+            elimuTsoPaymentReply(200, array('success' => true, 'data' => array('updated' => true)));
+        }
+        $check = $pdo->prepare("SELECT invoice_id, payment_reference FROM school_eligibility_payment_plans WHERE application_reference=:reference AND client_id=:client_id LIMIT 1");
+        $check->execute(array(':reference'=>$reference, ':client_id'=>$clientId));
+        $row = $check->fetch(PDO::FETCH_ASSOC);
+        $same = $row && (int)$row['invoice_id'] === $invoiceId && $row['payment_reference'] === $paymentReference;
+        elimuTsoPaymentReply($same ? 200 : 409, array('success'=>$same, 'data'=>array('updated'=>$same)));
+    } catch (Exception $e) {
+        error_log('ElimuHost TSO invoice attachment failed: '.$e->getMessage());
+        elimuTsoPaymentFail(500, 'Unable to attach invoice to school application');
+    }
+}
+
+function elimuTsoPaymentMarkPaid($params) {
+    $clientId = isset($params['client_id']) ? (int)$params['client_id'] : 0;
+    $reference = isset($params['application_reference']) ? trim((string)$params['application_reference']) : '';
+    $paymentReference = isset($params['payment_reference']) ? trim((string)$params['payment_reference']) : '';
+    if ($clientId <= 0 || !preg_match('/^ELU-[A-F0-9]{16}$/', $reference) ||
+        !preg_match('/^EH-[0-9]+-[0-9a-f-]{36}$/i', $paymentReference)) {
+        elimuTsoPaymentFail(400, 'Invalid TSO payment confirmation');
+    }
+    try {
+        $pdo = getDatabaseConnection();
+        $stmt = $pdo->prepare(
+            "UPDATE school_eligibility_payment_plans
+             SET payment_status='paid', updated_at=UTC_TIMESTAMP()
+             WHERE application_reference=:reference AND client_id=:client_id
+               AND payment_reference=:payment_reference AND payment_status IN ('pending','paid')"
+        );
+        $stmt->execute(array(':reference'=>$reference, ':client_id'=>$clientId, ':payment_reference'=>$paymentReference));
+        $check = $pdo->prepare("SELECT payment_status FROM school_eligibility_payment_plans WHERE application_reference=:reference AND client_id=:client_id AND payment_reference=:payment_reference LIMIT 1");
+        $check->execute(array(':reference'=>$reference, ':client_id'=>$clientId, ':payment_reference'=>$paymentReference));
+        $row = $check->fetch(PDO::FETCH_ASSOC);
+        $ok = $row && $row['payment_status'] === 'paid';
+        elimuTsoPaymentReply($ok ? 200 : 409, array('success'=>$ok, 'data'=>array('updated'=>$ok)));
+    } catch (Exception $e) {
+        error_log('ElimuHost TSO payment confirmation failed: '.$e->getMessage());
+        elimuTsoPaymentFail(500, 'Unable to update TSO payment status');
+    }
+}
+
 function elimuTsoPaymentNotify($params) {
     $clientId = isset($params['client_id']) ? (int)$params['client_id'] : 0;
     $reference = isset($params['application_reference']) ? trim((string)$params['application_reference']) : '';
@@ -186,4 +260,10 @@ if ($action === 'SaveSchoolEligibilityPaymentPlan') {
 }
 if ($action === 'NotifySchoolEligibilityApplication') {
     elimuTsoPaymentNotify($params);
+}
+if ($action === 'AttachSchoolEligibilityPaymentInvoice') {
+    elimuTsoPaymentAttachInvoice($params);
+}
+if ($action === 'MarkSchoolEligibilityPaymentPaid') {
+    elimuTsoPaymentMarkPaid($params);
 }
