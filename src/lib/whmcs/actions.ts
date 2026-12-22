@@ -239,6 +239,19 @@ export async function getClientsDetails(
   return whmcsPost<GetClientsDetailsResponse>("GetClientsDetails", { clientid });
 }
 
+/**
+ * Resolve a WHMCS client record from the primary account email.
+ * ValidateLogin returns a WHMCS user ID, not necessarily a client ID.
+ * This lookup is used only after credentials have been successfully validated.
+ */
+export async function getClientsDetailsByEmail(
+  email: string
+): Promise<WhmcsResult<GetClientsDetailsResponse>> {
+  return whmcsPost<GetClientsDetailsResponse>("GetClientsDetails", {
+    email: email.trim().toLowerCase(),
+  });
+}
+
 export async function getClientsProducts(
   clientid: number
 ): Promise<WhmcsResult<GetClientsProductsResponse>> {
