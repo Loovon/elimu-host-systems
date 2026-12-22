@@ -90,7 +90,7 @@ export function SchoolEligibilityForm({ domain, sector, packageName, reference }
       }
       form.reset();
       setFiles([]);
-      router.push(`/school-eligibility/pending?reference=${encodeURIComponent(reference)}${result.data?.already_submitted ? "&already=1" : ""}`);
+      router.push(`/school-eligibility/payment?reference=${encodeURIComponent(reference)}`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "We couldn't submit your application.");
     } finally {
@@ -107,6 +107,8 @@ export function SchoolEligibilityForm({ domain, sector, packageName, reference }
     {restoring && <p role="status">Restoring your saved school application…</p>}
     {reference && <input type="hidden" name="application_reference" value={reference} />}
     <input type="hidden" name="package" value={packageName} />
+    <input type="hidden" name="payment_plan" value="annual" />
+    <input type="hidden" name="payment_preference" value="arrange_later" />
     <div className="card" style={{ marginBottom: "1rem" }}>
       <h2 style={{ fontSize: "var(--text-lg)" }}>Selected TSO package</h2>
       <p style={{ fontWeight: 700, marginBottom: ".25rem" }}>{packageLabels[packageName]}</p>
@@ -131,23 +133,6 @@ export function SchoolEligibilityForm({ domain, sector, packageName, reference }
       </div>
     </div>
     <div className="card" style={{ marginBottom: "1rem" }}>
-      <h2 style={{ fontSize: "var(--text-lg)" }}>Payment preference</h2>
-      <label style={{ display: "block", marginBottom: ".75rem" }}><span style={label}>How would you like to pay? *</span>
-        <select name="payment_plan" required defaultValue="annual" style={input}>
-          <option value="annual">Annually — full year</option>
-          <option value="termly">Termly — 3 instalments per year</option>
-          <option value="monthly">Monthly — 12 instalments per year</option>
-        </select>
-      </label>
-      <label style={{ display: "block" }}><span style={label}>Payment timing *</span>
-        <select name="payment_preference" required defaultValue="pay_now" style={input}>
-          <option value="pay_now">Pay first instalment now (Paystack)</option>
-          <option value="arrange_later">Arrange payment with Elimu TSO team</option>
-        </select>
-      </label>
-      <p style={{ color: "var(--color-muted)", fontSize: "var(--text-xs)", marginTop: ".75rem" }}>Choosing a payment plan does not mean payment has been received. Your eligibility review continues separately. No domain is registered at this stage.</p>
-    </div>
-    <div className="card" style={{ marginBottom: "1rem" }}>
       <h2 style={{ fontSize: "var(--text-lg)" }}>Supporting documents</h2>
       <p style={{ color: "var(--color-muted)", fontSize: "var(--text-sm)" }}>Upload documents related to your school&apos;s registration or official recognition.</p>
       <div role="note" style={{ padding: ".85rem", border: "1px solid var(--color-border)", borderRadius: "var(--radius-sm)", marginBottom: "1rem", fontSize: "var(--text-sm)" }}>
@@ -161,7 +146,7 @@ export function SchoolEligibilityForm({ domain, sector, packageName, reference }
       {files.length > 0 && <ul style={{ fontSize: "var(--text-sm)", paddingLeft: "1.25rem" }}>{files.map((file, i) => <li key={i}>{file.name} ({(file.size / 1024 / 1024).toFixed(2)} MB)</li>)}</ul>}
     </div>
     {message && <div role="alert" className="card" style={{ marginBottom: "1rem" }}><p style={{ margin: 0 }}>{message}</p></div>}
-    <button className="btn btn-primary" type="submit" disabled={busy || restoring} style={{ width: "100%" }}>{busy ? "Submitting securely…" : reference ? "Save application changes" : "Submit eligibility application"}</button>
+    <button className="btn btn-primary" type="submit" disabled={busy || restoring} style={{ width: "100%" }}>{busy ? "Saving securely…" : reference ? "Save application changes" : "Continue to payment options"}</button>
     <p style={{ color: "var(--color-muted)", fontSize: "var(--text-xs)", marginTop: ".75rem" }}>Your application will be reviewed by ElimuHost before any domain registration proceeds.</p>
   </form>;
 }
