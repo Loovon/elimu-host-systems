@@ -108,7 +108,14 @@ export async function POST(request:Request) {
   }
   const billingCurrency=String(client.data.client?.currency_code ?? "").trim().toUpperCase();
   if(billingCurrency!=="KES") {
-    console.error("[TSO payment] WHMCS client currency is not KES", { clientId: session.clientId, currencyPresent: !!billingCurrency });
+    // Keep the KES safeguard, but record the actual non-sensitive WHMCS values.
+    // This distinguishes a real client-currency mismatch from a wrong API record/instance.
+    console.error("[TSO payment] WHMCS client currency is not KES", {
+      requestedClientId: session.clientId,
+      returnedClientId: String(client.data.client?.id ?? ""),
+      currencyCode: billingCurrency || "(missing)",
+      currencyId: String(client.data.client?.currency ?? ""),
+    });
     const notification=await bridgePost<{sent:boolean;status:string}>("NotifySchoolEligibilityApplication",{client_id:session.clientId,application_reference:applicationReference});
     return reply(422,{success:false,message:"Your WHMCS billing account must use KES to pay this TSO instalment. Contact ElimuHost support to correct the account currency.",data:{application_reference:applicationReference,status,payment_status:"pending",notification_status:notification.success&&notification.data.sent?"sent":"pending"}});
   }
@@ -136,6 +143,19 @@ export async function POST(request:Request) {
      subunits(invoiceCheck.data.balance)<=0) {
     const notification=await bridgePost<{sent:boolean;status:string}>("NotifySchoolEligibilityApplication",{client_id:session.clientId,application_reference:applicationReference});
     return reply(502,{success:false,message:"Your application is submitted, but the WHMCS invoice could not be verified safely. Do not pay another invoice; contact ElimuHost with your application reference.",data:{application_reference:applicationReference,status,payment_status:"pending",notification_status:notification.success&&notification.data.sent?"sent":"pending"}});
+  }
+
+  // Never initialize a KES Paystack payment against a non-KES WHMCS invoice.
+  // Client currency and invoice currency are checked independently.
+  const invoiceCurrency=String(invoiceCheck.data.currencycode ?? "").trim().toUpperCase();
+  if(invoiceCurrency!=="KES") {
+    console.error("[TSO payment] WHMCS invoice currency is not KES", {
+      clientId: session.clientId,
+      invoiceId,
+      invoiceCurrency: invoiceCurrency || "(missing)",
+    });
+    const notification=await bridgePost<{sent:boolean;status:string}>("NotifySchoolEligibilityApplication",{client_id:session.clientId,application_reference:applicationReference});
+    return reply(422,{success:false,message:"The WHMCS invoice is not denominated in KES, so online payment has been stopped. Do not pay this invoice; contact ElimuHost with your application reference.",data:{application_reference:applicationReference,status,payment_status:"pending",invoice_id:invoiceId,notification_status:notification.success&&notification.data.sent?"sent":"pending"}});
   }
 
   const amountSubunit=subunits(invoiceCheck.data.balance);
