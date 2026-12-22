@@ -341,6 +341,20 @@ export async function POST(request: Request) {
         authorization_url: initialized.authorizationUrl,
       });
       if (!ledger.success || !ledger.data.created) throw new Error("Payment ledger insert failed");
+
+      const attached = await bridgePost<{ updated: boolean }>(
+        "AttachSchoolEligibilityPaymentInvoice",
+        {
+          client_id: session.clientId,
+          application_reference: applicationReference,
+          invoice_id: invoiceId,
+          payment_reference: reference,
+        }
+      );
+      if (!attached.success || attached.data.updated !== true) {
+        throw new Error("Unable to attach WHMCS invoice to school application");
+      }
+
       authorizationUrl = initialized.authorizationUrl;
       paymentStatus = "pending";
     } catch (error) {
