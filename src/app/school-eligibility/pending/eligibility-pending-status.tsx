@@ -69,7 +69,7 @@ export function EligibilityPendingStatus({ reference }: { reference: string }) {
             <span style={{ color: "var(--color-muted)", fontSize: "var(--text-sm)" }}>{application.domain}</span>
           </div>
           {status === "submitted" && (
-            <p>Your application has been received. The ElimuHost review team will assess the details and update this page when a decision is recorded. Further information may be requested during review. This is not domain registration approval and no invoice has been created.</p>
+            <p>Your application has been received. The ElimuHost review team will assess the details and update this page when a decision is recorded. Further information may be requested during review. This is not domain registration approval. Any payment invoice and payment status are shown separately below.</p>
           )}
           {status === "draft" && (
             <p>Your application is saved as a draft and has not yet entered review. Please contact ElimuHost support and quote the reference above.</p>
@@ -97,7 +97,7 @@ export function EligibilityPendingStatus({ reference }: { reference: string }) {
       ) : null}
       <div style={{ display: "flex", gap: ".75rem", flexWrap: "wrap", marginTop: "1.25rem" }}>
         <a className="btn btn-secondary" href="/client-area">Client area</a>
-        <a className="btn btn-ghost" href={application ? `/school-eligibility?domain=${encodeURIComponent(application.domain)}&reference=${encodeURIComponent(reference)}` : "/school-eligibility"}>Edit application</a>
+        <a className="btn btn-ghost" href={application ? `/school-eligibility?domain=${encodeURIComponent(application.domain)}&package=${encodeURIComponent(application.payment_plan?.package || "growth")}&reference=${encodeURIComponent(reference)}` : "/school-eligibility"}>Edit application</a>
         <button className="btn btn-primary" type="button" onClick={() => window.location.reload()}>Refresh status</button>
       </div>
     </section>
