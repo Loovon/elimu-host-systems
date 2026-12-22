@@ -25,9 +25,10 @@ export async function POST(request:Request) {
   catch { return reply(400,{success:false,message:"Invalid payment selection."}); }
 
   const applicationReference=typeof body.application_reference==="string"?body.application_reference.trim():"";
+  const requestedPackage=body.package;
   const paymentPlan=body.payment_plan;
   const paymentPreference=body.payment_preference;
-  if(!/^ELU-[A-F0-9]{16}$/.test(applicationReference)||!isTsoPaymentPlan(paymentPlan)||
+  if(!/^ELU-[A-F0-9]{16}$/.test(applicationReference)||!isTsoPackage(requestedPackage)||!isTsoPaymentPlan(paymentPlan)||
      (paymentPreference!=="pay_now"&&paymentPreference!=="arrange_later"))
     return reply(400,{success:false,message:"Choose a valid payment plan and payment preference."});
   const validatedPaymentPreference: TsoPaymentPreference = paymentPreference;
@@ -46,13 +47,7 @@ export async function POST(request:Request) {
   // Older or previously submitted applications may predate the separate
   // payment-plan row. The authoritative package is already stored on the
   // eligibility application, so recover it there and create the missing plan.
-  const savedPackage = currentPlan.success && isTsoPackage(currentPlan.data.package)
-    ? currentPlan.data.package
-    : application.data.package;
-  if(!isTsoPackage(savedPackage))
-    return reply(409,{success:false,message:"The package is missing from this school application. Please contact ElimuHost with your application reference."});
-
-  const schoolPackage=savedPackage;
+  const schoolPackage=requestedPackage;
   const planAmount=tsoInstallmentAmount(schoolPackage,paymentPlan);
   const saved=await bridgePost<{saved:boolean}>("SaveSchoolEligibilityPaymentPlan",{
     client_id:session.clientId,application_reference:applicationReference,package:schoolPackage,
