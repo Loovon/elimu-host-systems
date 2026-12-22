@@ -15,7 +15,7 @@ import {
   eppDomainRegister,
   type WhmcsOrder,
   markPaystackPaymentForReconciliation,
-  markSchoolEligibilityPaymentPaid,
+  completeVerifiedTsoPaystackPayment,
   type PaystackPaymentRecord,
   type WhmcsTransaction,
 } from "@/lib/whmcs/actions";
@@ -662,52 +662,27 @@ export async function settlePaystackPayment(
   // workflow. Never accept a WHMCS order, provision hosting, or invoke EPP.
   if (payment.payment_type === "tso") {
     if (payment.order_id !== null) {
-      return flagForReconciliation(
-        reference,
-        "TSO payment unexpectedly contains a WHMCS order ID."
-      );
-    }
-
-    const completed = await completePaystackPayment({
-      reference,
-      transactionId,
-      paystackStatus: "success",
-    });
-
-    if (!completed.success) {
-      return flagForReconciliation(
-        reference,
-        "The TSO invoice was recorded in WHMCS, but its payment ledger could not be completed."
-      );
+      return flagForReconciliation(reference, "TSO payment unexpectedly contains a WHMCS order ID.");
     }
 
     const metadata = parsePaystackMetadata(transaction.metadata);
     const applicationReference = metadata && typeof metadata.applicationReference === "string"
       ? metadata.applicationReference : "";
     if (!/^ELU-[A-F0-9]{16}$/.test(applicationReference)) {
-      return flagForReconciliation(
-        reference,
-        "The verified TSO payment did not contain a valid school application reference."
-      );
+      return flagForReconciliation(reference, "The verified TSO payment did not contain a valid school application reference.");
     }
 
-    const applicationPaid = await markSchoolEligibilityPaymentPaid({
+    const completed = await completeVerifiedTsoPaystackPayment({
       clientId: payment.client_id,
       applicationReference,
       paymentReference: reference,
+      transactionId,
     });
-    if (!applicationPaid.success || applicationPaid.data.updated !== true) {
-      return flagForReconciliation(
-        reference,
-        "The WHMCS payment was recorded, but the TSO application payment status could not be updated."
-      );
+    if (!completed.success || completed.data.completed !== true) {
+      return flagForReconciliation(reference, "The verified WHMCS payment could not be atomically reconciled with its TSO application.");
     }
 
-    return {
-      success: true,
-      status: "succeeded",
-      reference,
-    };
+    return { success: true, status: "succeeded", reference };
   }
 
   // Hosting settlement: inspect and accept the WHMCS order.
