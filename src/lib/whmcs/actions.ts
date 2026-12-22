@@ -634,17 +634,19 @@ export async function markPaystackPaymentForReconciliation(input: {
   );
 }
 
-export async function markSchoolEligibilityPaymentPaid(input: {
+export async function completeVerifiedTsoPaystackPayment(input: {
   clientId: number;
   applicationReference: string;
   paymentReference: string;
+  transactionId: string;
 }) {
-  return bridgePost<{ updated: boolean }>(
-    "MarkSchoolEligibilityPaymentPaid",
+  return bridgePost<{ completed: boolean; status: string }>(
+    "CompleteVerifiedTsoPaystackPayment",
     {
       client_id: input.clientId,
       application_reference: input.applicationReference,
       payment_reference: input.paymentReference,
+      transaction_id: input.transactionId,
     }
   );
 }
