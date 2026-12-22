@@ -245,6 +245,17 @@ function paymentMetadataMatches(
     );
   }
 
+  if (payment.payment_type === "tso") {
+    return (
+      payment.order_id === null &&
+      (parsed.orderId === null ||
+        parsed.orderId === undefined ||
+        parsed.orderId === "") &&
+      typeof parsed.applicationReference === "string" &&
+      /^ELU-[A-F0-9]{16}$/.test(parsed.applicationReference)
+    );
+  }
+
   return (
     payment.payment_type === "hosting" &&
     payment.order_id !== null &&
@@ -636,6 +647,36 @@ export async function settlePaystackPayment(
       return flagForReconciliation(
         reference,
         "The domain was registered, but its payment ledger could not be completed."
+      );
+    }
+
+    return {
+      success: true,
+      status: "succeeded",
+      reference,
+    };
+  }
+
+  // TSO settlement: WHMCS invoice payment is the end of the payment
+  // workflow. Never accept a WHMCS order, provision hosting, or invoke EPP.
+  if (payment.payment_type === "tso") {
+    if (payment.order_id !== null) {
+      return flagForReconciliation(
+        reference,
+        "TSO payment unexpectedly contains a WHMCS order ID."
+      );
+    }
+
+    const completed = await completePaystackPayment({
+      reference,
+      transactionId,
+      paystackStatus: "success",
+    });
+
+    if (!completed.success) {
+      return flagForReconciliation(
+        reference,
+        "The TSO invoice was recorded in WHMCS, but its payment ledger could not be completed."
       );
     }
 
