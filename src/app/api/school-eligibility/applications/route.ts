@@ -2,15 +2,7 @@ import { NextResponse } from "next/server";
 import { bridgePost } from "@/lib/whmcs/client";
 import { validateDomain } from "@/lib/domain-validation";
 import { getSession } from "@/lib/whmcs/session";
-import { randomUUID } from "node:crypto";
-import {
-  createInvoice,
-  getInvoice,
-  getClientsDetails,
-  createPaystackPayment,
-} from "@/lib/whmcs/actions";
-import { initializePaystackTransaction } from "@/lib/paystack";
-import { TSO_PACKAGES, isTsoPackage, isTsoPaymentPlan, type TsoPaymentPlan } from "@/lib/tso-packages";
+import { isTsoPackage, isTsoPaymentPlan } from "@/lib/tso-packages";
 
 
 // Vercel's function ingress and the bridge's default PHP request limit are
@@ -34,15 +26,7 @@ type FinalizeApplicationData = {
   status: string;
 };
 
-function installmentAmount(pkg: keyof typeof TSO_PACKAGES, plan: TsoPaymentPlan): number {
-  const annual = TSO_PACKAGES[pkg].annual;
-  return plan === "annual" ? annual : Math.round((annual / (plan === "termly" ? 3 : 12)) * 100) / 100;
-}
 
-function subunits(value: unknown): number {
-  const amount = Number(String(value ?? "").replace(/,/g, ""));
-  return Number.isFinite(amount) ? Math.round(amount * 100) : -1;
-}
 
 function reply(status: number, body: Record<string, unknown>) {
   return NextResponse.json(body, {
@@ -343,7 +327,7 @@ export async function PATCH(request: Request) {
     }
     values[key] = value;
   }
-  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(String(values.school_email)) ||
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(values.school_email)) ||
       !["public","private","faith_based","other"].includes(String(values.school_type))) {
     return reply(400, { success: false, message: "Check the school email and category." });
   }
