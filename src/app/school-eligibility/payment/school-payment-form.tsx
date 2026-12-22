@@ -18,11 +18,13 @@ export function SchoolPaymentForm({reference}:{reference:string}) {
  useEffect(()=>{
   let active=true;
   fetch(`/api/school-eligibility/applications?reference=${encodeURIComponent(reference)}`,{cache:"no-store"})
-   .then(async r=>{const j=await r.json();if(!r.ok||!j.success)throw new Error(j.message||"Unable to load your saved application.");if(j.data.status==="submitted" && j.data.payment_plan?.payment_status==="paid")throw new Error("Your first instalment is already recorded as paid. Contact ElimuHost if you need to change your school details or billing schedule.");if(active){setDetails(j.data);const savedPackage=j.data.payment_plan?.package||j.data.package;if(["core","growth","excellence","to_be_confirmed"].includes(savedPackage))setSelectedPackage(savedPackage as TsoPackage|"to_be_confirmed");\n   else setPreference("arrange_later");if(j.data.payment_plan){if(["annual","termly","monthly"].includes(j.data.payment_plan.payment_plan))setPlan(j.data.payment_plan.payment_plan);if(["pay_now","arrange_later"].includes(j.data.payment_plan.payment_preference))setPreference(j.data.payment_plan.payment_preference);}}})
+   .then(async r=>{const j=await r.json();if(!r.ok||!j.success)throw new Error(j.message||"Unable to load your saved application.");if(j.data.status==="submitted" && j.data.payment_plan?.payment_status==="paid")throw new Error("Your first instalment is already recorded as paid. Contact ElimuHost if you need to change your school details or billing schedule.");if(active){setDetails(j.data);const savedPackage=j.data.payment_plan?.package||j.data.package;if(["core","growth","excellence","to_be_confirmed"].includes(savedPackage))setSelectedPackage(savedPackage as TsoPackage|"to_be_confirmed");if(j.data.payment_plan){if(["annual","termly","monthly"].includes(j.data.payment_plan.payment_plan))setPlan(j.data.payment_plan.payment_plan);if(["pay_now","arrange_later"].includes(j.data.payment_plan.payment_preference))setPreference(j.data.payment_plan.payment_preference);}}})
    .catch(e=>{if(active)setError(e instanceof Error?e.message:"Unable to load application.");});
   return()=>{active=false};
  },[reference]);
- const pkg=selectedPackage;\n const packageKnown=pkg!== "to_be_confirmed";\n const packageLabel=packageKnown?`Elimu TSO ${TSO_PACKAGES[pkg].name}`:"Elimu TSO package to be confirmed with the team";
+ const pkg=selectedPackage;
+ const packageKnown=pkg!== "to_be_confirmed";
+ const packageLabel=packageKnown?`Elimu TSO ${TSO_PACKAGES[pkg].name}`:"Elimu TSO package to be confirmed with the team";
  const amount=useMemo(()=>packageKnown? (plan==="annual"?TSO_PACKAGES[pkg].annual:Math.round((TSO_PACKAGES[pkg].annual/(plan==="termly"?3:12))/100)*100):null,[pkg,plan,packageKnown]);
  async function submit(){
   setBusy(true);setError("");
@@ -54,7 +56,8 @@ export function SchoolPaymentForm({reference}:{reference:string}) {
     <select value={pkg} onChange={e=>{const value=e.target.value as TsoPackage|"to_be_confirmed";setSelectedPackage(value);if(value==="to_be_confirmed")setPreference("arrange_later");}} style={input}>
      <option value="core">Core — KSh 35,000/year</option>
      <option value="growth">Growth — KSh 50,000/year</option>
-     <option value="excellence">Excellence — KSh 75,000/year</option>\n     <option value="to_be_confirmed">I would like the Elimu TSO team to confirm my package</option>
+     <option value="excellence">Excellence — KSh 75,000/year</option>
+     <option value="to_be_confirmed">I would like the Elimu TSO team to confirm my package</option>
     </select>
    </label>
    <h2 style={{fontSize:"var(--text-lg)"}}>2. Select billing schedule</h2>
@@ -67,7 +70,7 @@ export function SchoolPaymentForm({reference}:{reference:string}) {
    </label>
    <div style={{padding:"1rem",borderRadius:"var(--radius-sm)",background:"var(--color-surface, var(--color-bg))"}}>
     <p style={{fontSize:"var(--text-xs)",color:"var(--color-muted)",marginBottom:".25rem"}}>AMOUNT DUE PER INSTALMENT</p>
-    <p style={{fontSize:"var(--text-2xl)",fontWeight:800,margin:0}}>{money(amount)}</p>
+    <p style={{fontSize:"var(--text-2xl)",fontWeight:800,margin:0}}>{amount===null?"To be confirmed with Elimu TSO":money(amount)}</p>
     <p style={{fontSize:"var(--text-xs)",color:"var(--color-muted)",margin:".25rem 0 0"}}>KES · Excludes VAT · {plan==="annual"?"Annual payment":plan==="termly"?"Each of 3 termly instalments":"Each of 12 monthly instalments"}</p>
    </div>
   </div>
