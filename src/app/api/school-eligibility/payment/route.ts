@@ -4,7 +4,7 @@ import { bridgePost } from "@/lib/whmcs/client";
 import { getSession } from "@/lib/whmcs/session";
 import { createInvoice, getInvoice, getClientsDetails, createPaystackPayment } from "@/lib/whmcs/actions";
 import { initializePaystackTransaction } from "@/lib/paystack";
-import { TSO_PACKAGES, isTsoPackage, isTsoPaymentPlan, type TsoPaymentPlan } from "@/lib/tso-packages";
+import { TSO_PACKAGES, isTsoPackage, isTsoPaymentPlan, tsoInstallmentAmount, type TsoPaymentPreference } from "@/lib/tso-packages";
 
 type FinalizeData = { application_reference: string; status: string };
 function reply(status:number, body:Record<string,unknown>) {
@@ -13,10 +13,6 @@ function reply(status:number, body:Record<string,unknown>) {
 function subunits(value:unknown):number {
   const amount=Number(String(value??"").replace(/,/g,""));
   return Number.isFinite(amount)?Math.round(amount*100):-1;
-}
-function installmentAmount(pkg:keyof typeof TSO_PACKAGES,plan:TsoPaymentPlan):number {
-  const annual=TSO_PACKAGES[pkg].annual;
-  return plan==="annual"?annual:Math.round((annual/(plan==="termly"?3:12))*100)/100;
 }
 
 export async function POST(request:Request) {
@@ -32,8 +28,9 @@ export async function POST(request:Request) {
   const paymentPlan=body.payment_plan;
   const paymentPreference=body.payment_preference;
   if(!/^ELU-[A-F0-9]{16}$/.test(applicationReference)||!isTsoPaymentPlan(paymentPlan)||
-     !["pay_now","arrange_later"].includes(String(paymentPreference)))
+     (paymentPreference!=="pay_now"&&paymentPreference!=="arrange_later"))
     return reply(400,{success:false,message:"Choose a valid payment plan and payment preference."});
+  const validatedPaymentPreference: TsoPaymentPreference = paymentPreference;
 
   const application=await bridgePost<{status:string;domain:string}>("GetSchoolEligibilityApplication",{
     client_id:session.clientId,application_reference:applicationReference
@@ -49,10 +46,10 @@ export async function POST(request:Request) {
     return reply(404,{success:false,message:"The saved TSO package could not be found."});
 
   const schoolPackage=currentPlan.data.package;
-  const planAmount=installmentAmount(schoolPackage,paymentPlan);
+  const planAmount=tsoInstallmentAmount(schoolPackage,paymentPlan);
   const saved=await bridgePost<{saved:boolean}>("SaveSchoolEligibilityPaymentPlan",{
     client_id:session.clientId,application_reference:applicationReference,package:schoolPackage,
-    payment_plan:paymentPlan,payment_preference:paymentPreference,installment_amount:planAmount,currency:"KES"
+    payment_plan:paymentPlan,payment_preference:validatedPaymentPreference,installment_amount:planAmount,currency:"KES"
   });
   if(!saved.success||saved.data.saved!==true)
     return reply(409,{success:false,message:"We could not save your payment selection. Please contact ElimuHost support with your application reference."});
@@ -70,7 +67,7 @@ export async function POST(request:Request) {
   // Notify the two TSO teams immediately after submission; this is deliberately
   // independent of invoice creation and Paystack initialization.
 
-  if(paymentPreference==="arrange_later") {
+  if(validatedPaymentPreference==="arrange_later") {
     const notification=await bridgePost<{sent:boolean;status:string}>("NotifySchoolEligibilityApplication",{
       client_id:session.clientId,application_reference:applicationReference
     });
