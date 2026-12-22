@@ -47,8 +47,22 @@ function elimuTsoPaymentPlanSave($params) {
     try {
         $pdo = getDatabaseConnection();
         $app = elimuEligibilityGetApp($pdo, $reference, $clientId, true);
-        if (!$app || !in_array($app['status'], array('draft','more_information_required'), true)) {
+        if (!$app || !in_array($app['status'], array('draft','more_information_required','submitted'), true)) {
             elimuTsoPaymentFail(409, 'The application cannot be updated in its current state');
+        }
+
+        $existing = $pdo->prepare(
+            'SELECT invoice_id, payment_reference, payment_status, package, payment_plan, payment_preference
+             FROM school_eligibility_payment_plans
+             WHERE application_reference = :reference AND client_id = :client_id FOR UPDATE'
+        );
+        $existing->execute(array(':reference' => $reference, ':client_id' => $clientId));
+        $existingPlan = $existing->fetch(PDO::FETCH_ASSOC);
+        if ($existingPlan && (!empty($existingPlan['invoice_id']) || !empty($existingPlan['payment_reference'])) &&
+            ($existingPlan['package'] !== $package || $existingPlan['payment_plan'] !== $plan ||
+             $existingPlan['payment_preference'] !== $preference) &&
+            $existingPlan['payment_status'] !== 'paid') {
+            elimuTsoPaymentFail(409, 'An invoice or payment attempt already exists for this application. Contact ElimuHost to change the billing schedule safely.');
         }
 
         $stmt = $pdo->prepare(
@@ -140,8 +154,8 @@ function elimuTsoPaymentUpdateApplication($params) {
     try {
         $pdo = getDatabaseConnection();
         $app = elimuEligibilityGetApp($pdo, $reference, $clientId, true);
-        if (!$app || !in_array($app['status'], array('draft','more_information_required'), true)) {
-            elimuTsoPaymentFail(409, 'Only draft or information-requested applications can be edited');
+        if (!$app || !in_array($app['status'], array('draft','more_information_required','submitted'), true)) {
+            elimuTsoPaymentFail(409, 'This application cannot be edited in its current state');
         }
         $set = array();
         $bind = array(':id' => $app['id']);
@@ -154,6 +168,14 @@ function elimuTsoPaymentUpdateApplication($params) {
             ', updated_at = UTC_TIMESTAMP() WHERE id = :id'
         );
         $stmt->execute($bind);
+        $resetNotice = $pdo->prepare(
+            "UPDATE school_eligibility_payment_plans
+             SET notification_status='pending', notification_registrations_sent=0,
+                 notification_other_services_sent=0, notification_sent_at=NULL,
+                 notification_last_error=NULL, updated_at=UTC_TIMESTAMP()
+             WHERE application_reference=:reference AND client_id=:client_id"
+        );
+        $resetNotice->execute(array(':reference'=>$reference, ':client_id'=>$clientId));
         elimuTsoPaymentReply(200, array('success'=>true, 'data'=>array('updated'=>true)));
     } catch (Exception $e) {
         error_log('ElimuHost school application update failed: '.$e->getMessage());
@@ -393,13 +415,50 @@ function elimuTsoPaymentNotify($params) {
             elimuTsoPaymentReply(200, array('success' => true, 'data' => array('sent' => false, 'status' => 'failed', 'reason' => 'Email sender is not configured')));
         }
 
+        $escape = function($value) {
+            return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
+        };
+        $rows = array(
+            'Application reference' => $reference,
+            'Review status' => $app['status'],
+            'Domain requested' => $app['domain'],
+            'School name' => $app['school_name'],
+            'Registration / recognition number' => $app['registration_number'],
+            'Official school email' => $app['school_email'],
+            'School telephone' => $app['school_phone'],
+            'School category' => $app['school_type'],
+            'County' => $app['county'],
+            'Authorised contact' => $app['contact_name'],
+            'Contact role' => $app['contact_role'],
+            'TSO package' => ucfirst($plan['package']),
+            'Payment schedule' => ucfirst($plan['payment_plan']),
+            'Payment preference' => $plan['payment_preference'] === 'pay_now' ? 'Pay first instalment now' : 'Arrange payment with Elimu TSO',
+            'Instalment amount' => $plan['currency'] . ' ' . number_format((float)$plan['installment_amount'], 2),
+            'Payment status' => $plan['payment_status'],
+            'WHMCS invoice' => $plan['invoice_id'] ? '#' . $plan['invoice_id'] : 'Not created',
+            'Paystack reference' => $plan['payment_reference'] ? $plan['payment_reference'] : 'Not initialized',
+            'Supporting documents' => count($docNames) ? implode(', ', $docNames) : 'None uploaded'
+        );
+        $htmlRows = '';
+        foreach ($rows as $label => $value) {
+            $htmlRows .= '<tr><th align="left" style="padding:10px 12px;border-bottom:1px solid #e8edf2;color:#526174;font-size:13px;width:38%;">' .
+                $escape($label) . '</th><td style="padding:10px 12px;border-bottom:1px solid #e8edf2;color:#172334;font-size:14px;">' .
+                $escape($value) . '</td></tr>';
+        }
+        $body = '<!doctype html><html><body style="margin:0;padding:24px;background:#f4f7fb;font-family:Arial,Helvetica,sans-serif;color:#172334;">' .
+            '<div style="max-width:680px;margin:0 auto;background:#ffffff;border:1px solid #e5eaf0;border-radius:12px;overflow:hidden;">' .
+            '<div style="padding:24px 28px;background:#102b46;color:#ffffff;"><div style="font-size:12px;letter-spacing:1.5px;text-transform:uppercase;color:#c8d7e6;">ElimuHost · Elimu TSO</div>' .
+            '<h1 style="margin:10px 0 4px;font-size:22px;color:#ffffff;">New school eligibility application</h1>' .
+            '<p style="margin:0;font-size:14px;color:#dbe7f1;">A school application has been submitted for review.</p></div>' .
+            '<div style="padding:22px 28px;"><table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse:collapse;">' . $htmlRows . '</table>' .
+            '<p style="margin:22px 0 0;padding:14px 16px;background:#f4f7fb;border-radius:8px;color:#526174;font-size:13px;line-height:1.6;">Eligibility review is separate from payment. Do not register the domain or activate the school site until the required review and operational gates have passed.</p>' .
+            '</div><div style="padding:16px 28px;border-top:1px solid #e8edf2;color:#7a8796;font-size:12px;">ElimuHost · Automated TSO application notification</div></div></body></html>';
         $headers = array(
             'From: ElimuHost TSO <' . $safe($from) . '>',
             'Reply-To: ' . $safe($from),
             'MIME-Version: 1.0',
-            'Content-Type: text/plain; charset=UTF-8'
+            'Content-Type: text/html; charset=UTF-8'
         );
-        $body = implode("\n", $lines);
         $recipients = array(
             'registrations' => 'tso-registrations@elimu.co.ke',
             'other_services' => 'tso-other-services@elimu.co.ke'
