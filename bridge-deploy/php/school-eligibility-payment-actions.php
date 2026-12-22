@@ -118,7 +118,8 @@ function elimuTsoPaymentGetPlan($params) {
         if (!$app) elimuTsoPaymentFail(404, 'Application not found');
         $stmt = $pdo->prepare(
             'SELECT package, payment_plan, payment_preference, installment_amount, currency,
-                    payment_status, invoice_id, payment_reference, notification_status
+                    payment_status, payment_method, payment_details,
+                    invoice_id, payment_reference, notification_status
              FROM school_eligibility_payment_plans
              WHERE application_reference=:reference AND client_id=:client_id LIMIT 1'
         );
@@ -522,9 +523,6 @@ if ($action === 'NotifySchoolEligibilityApplication') {
 if ($action === 'AttachSchoolEligibilityPaymentInvoice') {
     elimuTsoPaymentAttachInvoice($params);
 }
-if ($action === 'MarkSchoolEligibilityPaymentPaid') {
-    elimuTsoPaymentMarkPaid($params);
-}
-if ($action === 'CompleteVerifiedTsoPaystackPayment') {
-    elimuTsoPaymentCompleteVerified($params);
-}
+// Payment completion actions intentionally remain undispatched.
+// TSO invoices may only be marked paid after the separate, verified
+// Paystack-to-WHMCS settlement workflow has been completed and audited.
