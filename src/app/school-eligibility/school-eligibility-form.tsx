@@ -1,23 +1,73 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
 const MAX_FILE = 3 * 1024 * 1024;
 const MAX_TOTAL = 3 * 1024 * 1024;
 const TYPES = ["application/pdf", "image/jpeg", "image/png"];
 
-export function SchoolEligibilityForm({ domain, sector, packageName }: { domain: string; sector: string; packageName: "core" | "growth" | "excellence" }) {
+export function SchoolEligibilityForm({ domain, sector, packageName, reference }: { domain: string; sector: string; packageName: "core" | "growth" | "excellence"; reference?: string }) {
   const router = useRouter();
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [restoring, setRestoring] = useState(Boolean(reference));
+  const [savedApplication, setSavedApplication] = useState<Record<string, unknown> | null>(null);
+
+  useEffect(() => {
+    if (!reference) return;
+    let active = true;
+    fetch(`/api/school-eligibility/applications?reference=${encodeURIComponent(reference)}`, { cache: "no-store" })
+      .then(async response => {
+        const result = await response.json();
+        if (!response.ok || !result.success) throw new Error(result.message || "Unable to restore application.");
+        if (!active) return;
+        const data = result.data as Record<string, unknown>;
+        setSavedApplication(data);
+        const form = document.querySelector<HTMLFormElement>("#school-eligibility-edit-form");
+        if (form) {
+          for (const key of ["school_name","registration_number","school_email","school_phone","school_type","county","contact_name","contact_role"]) {
+            const control = form.elements.namedItem(key) as HTMLInputElement | HTMLSelectElement | null;
+            if (control && typeof data[key] === "string") control.value = String(data[key]);
+          }
+          const plan = form.elements.namedItem("payment_plan") as HTMLSelectElement | null;
+          if (plan && data.payment_plan && typeof data.payment_plan === "object") {
+            const saved = (data.payment_plan as Record<string, unknown>).payment_plan;
+            if (typeof saved === "string") plan.value = saved;
+          }
+          const preference = form.elements.namedItem("payment_preference") as HTMLSelectElement | null;
+          if (preference && data.payment_plan && typeof data.payment_plan === "object") {
+            const saved = (data.payment_plan as Record<string, unknown>).payment_preference;
+            if (typeof saved === "string") preference.value = saved;
+          }
+        }
+      })
+      .catch(error => { if (active) setMessage(error instanceof Error ? error.message : "Unable to restore application."); })
+      .finally(() => { if (active) setRestoring(false); });
+    return () => { active = false; };
+  }, [reference]);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setMessage("");
     const form = event.currentTarget;
     const data = new FormData(form);
+    if (reference) {
+      const body = Object.fromEntries(["school_name","registration_number","school_email","school_phone","school_type","county","contact_name","contact_role"].map(key => [key, String(data.get(key) ?? "")]));
+      const response = await fetch("/api/school-eligibility/applications", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...body, application_reference: reference }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) {
+        setMessage(result.message || "Unable to update your application.");
+        return;
+      }
+      router.push(`/school-eligibility/pending?reference=${encodeURIComponent(reference)}`);
+      return;
+    }
     const total = files.reduce((n, file) => n + file.size, 0);
     if (files.length > 5 || total > MAX_TOTAL ||
         files.some(file => file.size > MAX_FILE || !TYPES.includes(file.type))) {
@@ -53,7 +103,9 @@ export function SchoolEligibilityForm({ domain, sector, packageName }: { domain:
 
   const packageLabels = { core: "Core — KSh 35,000/year", growth: "Growth — KSh 50,000/year", excellence: "Excellence — KSh 75,000/year" } as const;
 
-  return <form onSubmit={submit} noValidate>
+  return <form id="school-eligibility-edit-form" onSubmit={submit} noValidate>
+    {restoring && <p role="status">Restoring your saved school application…</p>}
+    {reference && <input type="hidden" name="application_reference" value={reference} />}
     <input type="hidden" name="package" value={packageName} />
     <div className="card" style={{ marginBottom: "1rem" }}>
       <h2 style={{ fontSize: "var(--text-lg)" }}>Selected TSO package</h2>
@@ -109,7 +161,7 @@ export function SchoolEligibilityForm({ domain, sector, packageName }: { domain:
       {files.length > 0 && <ul style={{ fontSize: "var(--text-sm)", paddingLeft: "1.25rem" }}>{files.map((file, i) => <li key={i}>{file.name} ({(file.size / 1024 / 1024).toFixed(2)} MB)</li>)}</ul>}
     </div>
     {message && <div role="alert" className="card" style={{ marginBottom: "1rem" }}><p style={{ margin: 0 }}>{message}</p></div>}
-    <button className="btn btn-primary" type="submit" disabled={busy} style={{ width: "100%" }}>{busy ? "Submitting securely…" : "Submit eligibility application"}</button>
+    <button className="btn btn-primary" type="submit" disabled={busy || restoring} style={{ width: "100%" }}>{busy ? "Submitting securely…" : reference ? "Save application changes" : "Submit eligibility application"}</button>
     <p style={{ color: "var(--color-muted)", fontSize: "var(--text-xs)", marginTop: ".75rem" }}>Your application will be reviewed by ElimuHost before any domain registration proceeds.</p>
   </form>;
 }
