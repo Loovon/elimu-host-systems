@@ -15,12 +15,6 @@ import {
   eppDomainRegister,
   type WhmcsOrder,
   markPaystackPaymentForReconciliation,
-  completeVerifiedTsoPaystackPayment,
-  getExternalTsoPaystackPayment,
-  claimExternalTsoPaystackPayment,
-  completeExternalTsoPaystackPayment,
-  reconcileExternalTsoPaystackPayment,
-  notifyVerifiedTsoPaystackPayment,
   type PaystackPaymentRecord,
   type WhmcsTransaction,
 } from "@/lib/whmcs/actions";
@@ -269,55 +263,120 @@ function paymentMetadataMatches(
   );
 }
 
-async function settleExternalTsoPayment(reference:string):Promise<PaystackSettlementResult> {
-  const ledger=await getExternalTsoPaystackPayment(reference);
-  if(!ledger.success) return {success:false,status:"rejected",reference,message:"TSO payment record could not be found."};
-  const payment=ledger.data;
-  let transaction;
-  try { transaction=await verifyPaystackTransaction(reference); }
-  catch { return {success:false,status:"rejected",reference,message:"Paystack verification is temporarily unavailable."}; }
-  const metadata=parsePaystackMetadata(transaction.metadata);
-  if(transaction.status!=="success" || transaction.reference!==reference ||
-     !Number.isSafeInteger(transaction.amount) || transaction.amount!==payment.amount_subunit ||
-     String(transaction.currency).toUpperCase()!=="KES" ||
-     !metadata || Number(metadata.clientId)!==payment.client_id ||
-     metadata.applicationReference!==payment.application_reference ||
-     metadata.paymentType!=="tso" || metadata.paymentReference!==reference) {
-    await reconcileExternalTsoPaystackPayment(reference,"Paystack transaction status, reference, amount, currency, or application metadata did not match the external TSO ledger.");
-    return {success:false,status:"reconciliation_required",reference,message:"Payment details require reconciliation. Please do not pay again."};
+async function settleTsoPayment(
+  reference: string,
+  payment: PaystackPaymentRecord,
+  transaction: Awaited<ReturnType<typeof verifyPaystackTransaction>>
+): Promise<PaystackSettlementResult> {
+  const metadata = parsePaystackMetadata(transaction.metadata);
+  const applicationReference =
+    metadata && typeof metadata.applicationReference === "string"
+      ? metadata.applicationReference
+      : "";
+  if (
+    payment.invoice_id !== null ||
+    payment.order_id !== null ||
+    payment.currency !== "KES" ||
+    transaction.status !== "success" ||
+    transaction.reference !== reference ||
+    !Number.isSafeInteger(transaction.amount) ||
+    transaction.amount !== paymentAmountInSubunits(payment.amount_subunit) ||
+    String(transaction.currency).toUpperCase() !== "KES" ||
+    !metadata ||
+    Number(metadata.clientId) !== payment.client_id ||
+    metadata.applicationReference !== applicationReference ||
+    metadata.paymentType !== "tso" ||
+    metadata.paymentReference !== reference ||
+    !/^ELU-[A-F0-9]{16}$/.test(applicationReference)
+  ) {
+    return flagForReconciliation(
+      reference,
+      "Paystack transaction reference, amount, KES currency, or TSO application metadata does not match the existing payment ledger."
+    );
   }
-  const transactionId=String(transaction.id);
-  if(!/^[0-9]{1,64}$/.test(transactionId)) {
-    await reconcileExternalTsoPaystackPayment(reference,"Paystack returned an invalid transaction ID.");
-    return {success:false,status:"reconciliation_required",reference,message:"Payment requires reconciliation."};
+
+  const transactionId = String(transaction.id);
+  if (!/^[0-9]{1,64}$/.test(transactionId)) {
+    return flagForReconciliation(reference, "Paystack returned an invalid transaction ID.");
   }
-  if(payment.status==="succeeded") {
-    if(payment.paystack_transaction_id!==transactionId)
-      return {success:false,status:"rejected",reference,message:"This payment reference is associated with a different transaction."};
-    await notifyVerifiedTsoPaystackPayment(reference);
-    return {success:true,status:"already_succeeded",reference};
+
+  if (payment.status === "succeeded") {
+    if (payment.paystack_transaction_id !== transactionId) {
+      return {
+        success: false,
+        status: "rejected",
+        reference,
+        message: "This payment reference is already associated with another transaction.",
+      };
+    }
+    return { success: true, status: "already_succeeded", reference };
   }
-  if(payment.status==="reconciliation_required")
-    return {success:false,status:"reconciliation_required",reference,message:"Payment is awaiting manual reconciliation."};
-  if(payment.status!=="initialized" && payment.status!=="processing")
-    return {success:false,status:"rejected",reference,message:"TSO payment is not in a settleable state."};
-  if(payment.status==="initialized") {
-    const claim=await claimExternalTsoPaystackPayment(reference);
-    if(!claim.success) return {success:false,status:"processing",reference,message:"Payment processing could not be claimed."};
-    if(!claim.data.claimed && claim.data.status!=="processing") {
-      return {success:false,status:"processing",reference,message:"Another request is processing this payment."};
+
+  if (payment.status === "reconciliation_required") {
+    return {
+      success: false,
+      status: "reconciliation_required",
+      reference,
+      message: "This payment is awaiting manual reconciliation.",
+    };
+  }
+
+  if (payment.status !== "initialized" && payment.status !== "processing") {
+    return {
+      success: false,
+      status: "rejected",
+      reference,
+      message: "TSO payment is not in a settleable state.",
+    };
+  }
+
+  if (payment.status === "initialized") {
+    const claim = await claimPaystackPayment(reference);
+    if (!claim.success) {
+      return {
+        success: false,
+        status: "processing",
+        reference,
+        message: "Payment processing could not be claimed.",
+      };
+    }
+    if (!claim.data.claimed) {
+      const refreshed = await getPaystackPayment(reference);
+      if (
+        refreshed.success &&
+        refreshed.data.status === "succeeded" &&
+        refreshed.data.paystack_transaction_id === transactionId
+      ) {
+        return { success: true, status: "already_succeeded", reference };
+      }
+      if (!refreshed.success || refreshed.data.status !== "processing") {
+        return {
+          success: false,
+          status: "processing",
+          reference,
+          message: "Another request is processing this payment.",
+        };
+      }
     }
   }
-  const completed=await completeExternalTsoPaystackPayment(reference,transactionId);
-  if(!completed.success || completed.data.completed!==true) {
-    await reconcileExternalTsoPaystackPayment(reference,"Paystack verified the payment, but the TSO payment ledger could not be completed.");
-    return {success:false,status:"reconciliation_required",reference,message:"Payment was received but needs reconciliation. Do not pay again."};
+
+  // TSO has no WHMCS invoice, no WHMCS client-currency lookup, no
+  // AddInvoicePayment, no order acceptance/provisioning and no EPP action.
+  // The established Paystack ledger and TSO payment plan are completed
+  // atomically by the private bridge handler.
+  const completed = await completePaystackPayment({
+    reference,
+    transactionId,
+    paystackStatus: "success",
+  });
+  if (!completed.success || completed.data.completed !== true) {
+    return flagForReconciliation(
+      reference,
+      "Paystack verified the TSO payment, but the shared payment ledger and TSO instalment could not be completed."
+    );
   }
-  const notification=await notifyVerifiedTsoPaystackPayment(reference);
-  if(!notification.success || !notification.data.sent) {
-    console.error("[TSO payment] Payment verified; team notification needs retry",reference);
-  }
-  return {success:true,status:"succeeded",reference};
+
+  return { success: true, status: "succeeded", reference };
 }
 
 export async function settlePaystackPayment(
@@ -334,8 +393,6 @@ export async function settlePaystackPayment(
       message: "Invalid payment reference.",
     };
   }
-
-  if (reference.startsWith("EH-TSO-")) return settleExternalTsoPayment(reference);
 
   // 1. Retrieve the original payment record.
   const ledgerResult = await getPaystackPayment(reference);
@@ -368,6 +425,10 @@ export async function settlePaystackPayment(
       reference,
       message: "Payment verification is temporarily unavailable.",
     };
+  }
+
+  if (payment.payment_type === "tso") {
+    return settleTsoPayment(reference, payment, transaction);
   }
 
   if (
