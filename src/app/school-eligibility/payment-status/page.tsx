@@ -1,7 +1,7 @@
 import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
 import { getSession } from "@/lib/whmcs/session";
-import { getPaystackPayment, getExternalTsoPaystackPayment } from "@/lib/whmcs/actions";
+import { getPaystackPayment, getExternalTsoPaystackPayment, notifyVerifiedTsoPaystackPayment } from "@/lib/whmcs/actions";
 import { redirect, notFound } from "next/navigation";
 
 export const instant = false;
@@ -29,6 +29,15 @@ export default async function TsoPaymentStatusPage({ searchParams }: Props) {
     const legacy = await getPaystackPayment(reference);
     if (!legacy.success || legacy.data.client_id !== session.clientId || legacy.data.payment_type !== "tso") notFound();
     payment = legacy.data;
+  }
+
+  // Opening the authenticated status page retries any recipient notification
+  // that was previously partial. The bridge tracks each recipient separately.
+  if (reference.startsWith("EH-TSO-") && payment.status === "succeeded") {
+    const notification = await notifyVerifiedTsoPaystackPayment(reference);
+    if (!notification.success || !notification.data.sent) {
+      console.error("[TSO payment] Notification remains pending for", reference);
+    }
   }
 
   const state = payment.status;
