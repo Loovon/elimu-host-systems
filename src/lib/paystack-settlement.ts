@@ -310,6 +310,13 @@ async function settleTsoPayment(
         message: "This payment reference is already associated with another transaction.",
       };
     }
+    const notice = await bridgePost<{ sent: boolean; status: string }>(
+      "NotifySchoolEligibilityApplication",
+      { client_id: payment.client_id, application_reference: applicationReference }
+    );
+    if (!notice.success || notice.data.sent !== true) {
+      console.error("[TSO payment] Verified payment notification needs retry", reference);
+    }
     return { success: true, status: "already_succeeded", reference };
   }
 
@@ -440,6 +447,13 @@ export async function settlePaystackPayment(
 
   if (payment.payment_type === "tso") {
     return settleTsoPayment(reference, payment, transaction);
+  }
+
+  if (payment.invoice_id === null) {
+    return flagForReconciliation(
+      reference,
+      "A non-TSO Paystack payment is missing its required WHMCS invoice ID."
+    );
   }
 
   if (
