@@ -650,12 +650,15 @@ function elimuTsoExternalPaymentNotify($params) {
     if (!preg_match('/^EH-TSO-[0-9]+-[0-9a-f-]{36}$/i', $reference)) elimuTsoPaymentFail(400,'Invalid verified payment reference');
     try {
         $pdo=getDatabaseConnection();
-        $q=$pdo->prepare("SELECT p.application_reference,p.client_id,p.amount_subunit,p.currency,p.payment_method,p.status,p.paystack_transaction_id,p.verified_at,a.* FROM tso_external_payments p JOIN school_eligibility_applications a ON a.application_reference=p.application_reference WHERE p.reference=:reference AND p.status='succeeded' LIMIT 1");
+        $q=$pdo->prepare("SELECT p.application_reference,p.client_id,p.amount_subunit,p.currency,p.payment_method,p.status AS payment_record_status,p.paystack_transaction_id,p.verified_at,a.* FROM tso_external_payments p JOIN school_eligibility_applications a ON a.application_reference=p.application_reference WHERE p.reference=:reference AND p.status='succeeded' LIMIT 1");
         $q->execute(array(':reference'=>$reference)); $row=$q->fetch(PDO::FETCH_ASSOC);
         if (!$row) elimuTsoPaymentFail(409,'Only verified external TSO payments can be notified');
         $planQ=$pdo->prepare("SELECT package,payment_plan,installment_amount,payment_preference,payment_method,payment_details FROM school_eligibility_payment_plans WHERE application_reference=:app AND client_id=:client LIMIT 1");
         $planQ->execute(array(':app'=>$row['application_reference'],':client'=>(int)$row['client_id'])); $plan=$planQ->fetch(PDO::FETCH_ASSOC);
         if (!$plan) elimuTsoPaymentFail(404,'TSO payment plan not found');
+        $docsQ=$pdo->prepare('SELECT original_filename FROM school_eligibility_documents WHERE application_id=(SELECT id FROM school_eligibility_applications WHERE application_reference=:app LIMIT 1) ORDER BY id');
+        $docsQ->execute(array(':app'=>$row['application_reference']));
+        $documentNames=$docsQ->fetchAll(PDO::FETCH_COLUMN);
         $stateQ=$pdo->prepare("SELECT payment_notification_registrations_sent,payment_notification_other_services_sent FROM tso_external_payments WHERE reference=:reference");
         $stateQ->execute(array(':reference'=>$reference)); $sentState=$stateQ->fetch(PDO::FETCH_ASSOC);
         $recipients=array('registrations'=>'tso-registrations@elimu.co.ke','other_services'=>'tso-other-services@elimu.co.ke');
@@ -672,6 +675,7 @@ function elimuTsoExternalPaymentNotify($params) {
             'Payment status'=>'Verified / paid','Payment method'=>$row['payment_method'],
             'Paystack reference'=>$reference,'Paystack transaction ID'=>$row['paystack_transaction_id'],
             'Verified at'=>$row['verified_at'],'School payment instructions'=>$plan['payment_details'] ?: 'None',
+            'Supporting documents'=>count($documentNames) ? implode(', ',$documentNames) : 'None uploaded',
         );
         $htmlRows='';
         foreach($rows as $label=>$value){$htmlRows.='<tr><th align="left" style="padding:10px;border-bottom:1px solid #e8edf2;">'.$escape($label).'</th><td style="padding:10px;border-bottom:1px solid #e8edf2;">'.$escape($value).'</td></tr>';}
