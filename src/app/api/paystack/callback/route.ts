@@ -9,7 +9,7 @@ export async function GET(request: NextRequest) {
   if (
     !reference ||
     reference.length > 100 ||
-    !/^EH-\d+-[0-9a-f-]{36}$/i.test(reference)
+    !/^EH-(?:TSO-)?\d+-[0-9a-f-]{36}$/i.test(reference)
   ) {
     return NextResponse.redirect(
       new URL("/payment/status", request.url)
