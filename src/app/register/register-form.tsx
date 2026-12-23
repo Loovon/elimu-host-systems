@@ -74,7 +74,6 @@ export function RegisterForm({ next }: { next?: string }) {
               <option value="ZA">South Africa</option>
               <option value="GB">United Kingdom</option>
               <option value="US">United States</option>
-              <option value="other">Other</option>
             </select>
             {field(state.errors, "country") && (
               <p className="form-error">{field(state.errors, "country")}</p>
