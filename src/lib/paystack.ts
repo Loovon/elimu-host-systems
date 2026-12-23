@@ -18,13 +18,14 @@ interface InitializePaystackInput {
   reference: string;
   channel?: "card" | "mobile_money";
   metadata: {
-    invoiceId: number;
+    invoiceId?: number;
     orderId?: number | null;
     clientId: number;
     applicationReference?: string;
     paymentType?: "tso";
     package?: "core" | "growth" | "excellence";
     paymentPlan?: "annual" | "termly" | "monthly";
+    paymentReference?: string;
   };
 }
 

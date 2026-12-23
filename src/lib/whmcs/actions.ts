@@ -471,13 +471,14 @@ export async function acceptOrder(
 
 export interface CreatePaystackPaymentInput {
   reference: string;
-  invoice_id: number;
+  invoice_id: number | null;
   order_id: number | null;
   payment_type?: "hosting" | "domain_registration" | "tso";
   client_id: number;
   amount_subunit: number;
   currency: "KES" | "USD";
-  authorization_url: string;
+  authorization_url?: string;
+  application_reference?: string;
 }
 
 interface CreatePaystackPaymentResponse {
@@ -493,13 +494,14 @@ export async function createPaystackPayment(
     "CreatePaystackPayment",
     {
       reference:         input.reference,
-      invoice_id:        input.invoice_id,
+      ...(input.invoice_id !== null ? { invoice_id: input.invoice_id } : {}),
       ...(input.order_id !== null ? { order_id: input.order_id } : {}),
       payment_type:      input.payment_type ?? "hosting",
       client_id:         input.client_id,
       amount_subunit:    input.amount_subunit,
       currency:          input.currency,
-      authorization_url: input.authorization_url,
+      authorization_url: input.authorization_url ?? "",
+      ...(input.application_reference ? { application_reference: input.application_reference } : {}),
     }
   );
 
@@ -515,9 +517,11 @@ export async function createPaystackPayment(
 
 export interface PaystackPaymentRecord {
   reference: string;
-  invoice_id: number;
+  invoice_id: number | null;
   order_id: number | null;
   payment_type: "hosting" | "domain_registration" | "tso";
+  application_reference?: string | null;
+  authorization_url?: string;
   client_id: number;
   amount_subunit: number;
   currency: "KES" | "USD";
@@ -545,6 +549,13 @@ export async function getPaystackPayment(
     data: result.data as PaystackPaymentRecord,
   };
 }
+export async function attachPaystackAuthorizationUrl(input: { reference: string; authorizationUrl: string }) {
+  return bridgePost<{ attached: boolean }>("AttachPaystackAuthorizationUrl", {
+    reference: input.reference,
+    authorization_url: input.authorizationUrl,
+  });
+}
+
 export interface ClaimPaystackPaymentResult {
   claimed: boolean;
   status: string;
@@ -644,23 +655,6 @@ export async function markPaystackPaymentForReconciliation(input: {
     {
       reference: input.reference,
       error: input.error.slice(0, 500),
-    }
-  );
-}
-
-export async function completeVerifiedTsoPaystackPayment(input: {
-  clientId: number;
-  applicationReference: string;
-  paymentReference: string;
-  transactionId: string;
-}) {
-  return bridgePost<{ completed: boolean; status: string }>(
-    "CompleteVerifiedTsoPaystackPayment",
-    {
-      client_id: input.clientId,
-      application_reference: input.applicationReference,
-      payment_reference: input.paymentReference,
-      transaction_id: input.transactionId,
     }
   );
 }

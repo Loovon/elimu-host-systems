@@ -1,6 +1,6 @@
 ﻿import { NextRequest, NextResponse } from "next/server";
 import { settlePaystackPayment }    from "@/lib/paystack-settlement";
-import { getPaystackPayment }       from "@/lib/whmcs/actions";
+import { getPaystackPayment } from "@/lib/whmcs/actions";
 
 export async function GET(request: NextRequest) {
   const reference = request.nextUrl.searchParams.get("reference");
@@ -9,7 +9,7 @@ export async function GET(request: NextRequest) {
   if (
     !reference ||
     reference.length > 100 ||
-    !/^EH-\d+-[0-9a-f-]{36}$/i.test(reference)
+    !/^EH-(?:TSO-)?\d+-[0-9a-f-]{36}$/i.test(reference)
   ) {
     return NextResponse.redirect(
       new URL("/payment/status", request.url)
@@ -30,12 +30,10 @@ export async function GET(request: NextRequest) {
 
   try {
     const paymentResult = await getPaystackPayment(reference);
-    if (paymentResult.success) {
-      if (paymentResult.data.payment_type === "domain_registration") {
-        statusPath = "/domain-checkout/confirmation";
-      } else if (paymentResult.data.payment_type === "tso") {
-        statusPath = "/school-eligibility/payment-status";
-      }
+    if (paymentResult.success && paymentResult.data.payment_type === "domain_registration") {
+      statusPath = "/domain-checkout/confirmation";
+    } else if (paymentResult.success && paymentResult.data.payment_type === "tso") {
+      statusPath = "/school-eligibility/payment-status";
     }
   } catch {
     // Fall through to generic status page on error
