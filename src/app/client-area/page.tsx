@@ -38,8 +38,26 @@ async function ClientAreaContent() {
       review_notes: string | null;
       created_at: string;
       updated_at: string;
+      school_type?: string;
     }> }>("GetSchoolEligibilityApplicationsForClient", { client_id: session.clientId }),
   ]);
+
+  const applicationServices = applicationsResult.success
+    ? await Promise.all(applicationsResult.data.applications.map(async (application) => {
+        const planResult = await bridgePost<{
+          package: string;
+          payment_plan: string;
+          payment_preference: string;
+          installment_amount: string | number;
+          currency: string;
+          payment_status: string;
+        }>("GetSchoolEligibilityPaymentPlan", {
+          client_id: session.clientId,
+          application_reference: application.application_reference,
+        });
+        return { ...application, paymentPlan: planResult.success ? planResult.data : null };
+      }))
+    : [];
 
   const client = detailsResult.success ? detailsResult.data : null;
 
@@ -152,15 +170,53 @@ async function ClientAreaContent() {
       {/* Services */}
       <div>
         <h2 style={{ marginBottom: "1rem", fontSize: "var(--text-xl)" }}>Your services</h2>
-        {services.length === 0 ? (
+        {services.length === 0 && applicationServices.length === 0 ? (
           <div className="card" style={{ padding: "1.5rem" }}>
             <p style={{ color: "var(--color-muted)", marginBottom: "0.75rem" }}>
-              You don&apos;t have any active services yet.
+              You don&apos;t have any services or school website packages yet.
             </p>
             <a href="/hosting" className="btn btn-primary btn-sm">Browse hosting plans</a>
           </div>
         ) : (
           <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: "1rem" }}>
+            {applicationServices.map((application) => {
+              const plan = application.paymentPlan;
+              const packageNames: Record<string, string> = {
+                core: "Core Package", growth: "Growth Package", excellence: "Excellence Package",
+                to_be_confirmed: "Package to be confirmed",
+              };
+              const planNames: Record<string, string> = {
+                annual: "Annual (1 installment)", termly: "Termly (3 installments)",
+                monthly: "Monthly (12 installments)",
+              };
+              const schoolTypes: Record<string, string> = {
+                private: "Private School", public: "Public School",
+                faith_based: "Faith-based School", other: "Other School",
+              };
+              return (
+                <article key={application.application_reference} className="card" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "1rem", padding: "1.25rem" }}>
+                  <div>
+                    <p style={{ fontFamily: "var(--font-display)", fontWeight: 600, marginBottom: ".25rem" }}>
+                      {(application.school_type && schoolTypes[application.school_type]) || application.school_type || "School Website"}
+                      {plan ? " · " + (packageNames[plan.package] || plan.package) : ""}
+                    </p>
+                    <p style={{ fontSize: "var(--text-sm)", color: "var(--color-muted)", marginBottom: ".35rem" }}>{application.domain}</p>
+                    <p style={{ fontSize: "var(--text-sm)", margin: 0 }}>
+                      {plan ? (planNames[plan.payment_plan] || plan.payment_plan) : "Package and payment schedule details unavailable"}
+                    </p>
+                    {plan && (
+                      <p style={{ fontSize: "var(--text-xs)", color: "var(--color-muted)", margin: ".35rem 0 0" }}>
+                        {plan.currency} {Number(plan.installment_amount).toLocaleString("en-KE")} per installment · {plan.payment_preference === "pay_now" ? "Online payment selected" : "Payment arrangement requested"}
+                      </p>
+                    )}
+                    <p style={{ fontSize: "var(--text-xs)", color: "var(--color-muted)", margin: ".35rem 0 0" }}>
+                      Application status: <strong>{application.status.replaceAll("_", " ")}</strong>
+                    </p>
+                  </div>
+                  <a href={"/school-eligibility/pending?reference=" + encodeURIComponent(application.application_reference)} className="btn btn-secondary btn-sm">View application</a>
+                </article>
+              );
+            })}
             {services.map((s) => (
               <div key={s.id} className="card" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "1rem" }}>
                 <div>
