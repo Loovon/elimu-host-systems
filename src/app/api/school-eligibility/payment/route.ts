@@ -4,17 +4,12 @@ import { bridgePost } from "@/lib/whmcs/client";
 import { getSession } from "@/lib/whmcs/session";
 import { createExternalTsoPaystackPayment } from "@/lib/whmcs/actions";
 import { initializePaystackTransaction } from "@/lib/paystack";
-import { TSO_PACKAGES, isTsoPackage, isTsoPaymentPlan, tsoInstallmentAmount, type TsoPaymentPreference } from "@/lib/tso-packages";
+import { isTsoPackage, isTsoPaymentPlan, tsoInstallmentAmount, type TsoPaymentPreference } from "@/lib/tso-packages";
 
 type FinalizeData = { application_reference: string; status: string };
 function reply(status:number, body:Record<string,unknown>) {
   return NextResponse.json(body,{status,headers:{"Cache-Control":"no-store"}});
 }
-function subunits(value:unknown):number {
-  const amount=Number(String(value??"").replace(/,/g,""));
-  return Number.isFinite(amount)?Math.round(amount*100):-1;
-}
-
 export async function POST(request:Request) {
   const session=await getSession();
   if(!session||!Number.isSafeInteger(session.clientId)||session.clientId<=0)
@@ -70,8 +65,8 @@ export async function POST(request:Request) {
     status="submitted";
   }
 
-  // Notify the two TSO teams immediately after submission; this is deliberately
-  // independent of invoice creation and Paystack initialization.
+  // Arrange Payment is notified immediately. Pay Now is notified only after
+  // Paystack verification and atomic payment completion.
 
   if(validatedPaymentPreference==="arrange_later" || packageToConfirm) {
     const notification=await bridgePost<{sent:boolean;status:string}>("NotifySchoolEligibilityApplication",{
@@ -85,8 +80,6 @@ export async function POST(request:Request) {
       notification_status:notification.success&&notification.data.sent?"sent":"pending"
     }});
   }
-
-  if(!schoolPackage) return reply(400,{success:false,message:"Please confirm your package before choosing online payment."});
 
   if(!schoolPackage) return reply(400,{success:false,message:"Please confirm your package before choosing online payment."});
 
