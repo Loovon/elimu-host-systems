@@ -158,12 +158,13 @@ export interface AddClientInput {
   phonenumber: string;
   currency: number;   // WHMCS tblcurrencies ID; explicit to avoid USD base-currency default
   password2: string;   // plain — transmitted over HTTPS to WHMCS; never stored here
+  skipvalidation?: boolean; // permit profile details to be completed later
 }
 
 export async function addClient(
   input: AddClientInput
 ): Promise<WhmcsResult<AddClientResponse>> {
-  return whmcsPost<AddClientResponse>("AddClient", { ...input });
+  return whmcsPost<AddClientResponse>("AddClient", { ...input, skipvalidation: input.skipvalidation ? 1 : 0 });
 }
 
 export async function validateLogin(
