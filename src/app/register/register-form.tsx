@@ -53,7 +53,7 @@ export function RegisterForm({ next }: { next?: string }) {
         </div>
 
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem" }}>
-          <Field id={ids.postcode} name="postcode" label="Postcode" required autoComplete="postal-code" error={field(state.errors, "postcode")} />
+          <Field id={ids.postcode} name="postcode" label="Postcode (optional)" autoComplete="postal-code" error={field(state.errors, "postcode")} />
           <div>
             <label htmlFor={ids.country} className="form-label">
               Country <span className="required-mark" aria-hidden="true">*</span>
