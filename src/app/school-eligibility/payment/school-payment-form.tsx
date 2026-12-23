@@ -56,7 +56,7 @@ export function SchoolPaymentForm({reference}:{reference:string}) {
   <div className="card" style={{marginBottom:"1rem"}}>
    <h2 style={{fontSize:"var(--text-lg)"}}>1. Your selected package</h2>
    <p style={{fontSize:"var(--text-sm)",color:"var(--color-muted)"}}>Your original package selection is kept automatically. You only need to change it if your school wants a different package.</p>
-   <label style={{display:"flex",gap:".6rem",alignItems:"center",marginBottom:".75rem"}}><input type="checkbox" checked={changePackage} onChange={e=>{setChangePackage(e.target.checked);if(!e.target.checked){const saved=details.payment_plan?.package||details.package;if(["core","growth","excellence","to_be_confirmed"].includes(saved||""))setSelectedPackage(saved as TsoPackage|"to_be_confirmed");}}}/> <span>I'd like to change the selected package</span></label>
+   <label style={{display:"flex",gap:".6rem",alignItems:"center",marginBottom:".75rem"}}><input type="checkbox" checked={changePackage} onChange={e=>{setChangePackage(e.target.checked);if(!e.target.checked){const saved=details.payment_plan?.package||details.package;if(["core","growth","excellence","to_be_confirmed"].includes(saved||""))setSelectedPackage(saved as TsoPackage|"to_be_confirmed");}}}/> <span>I&apos;d like to change the selected package</span></label>
    {changePackage&&<label style={{display:"block",marginBottom:".75rem"}}><span style={{display:"block",fontWeight:600,marginBottom:".35rem"}}>Choose a different package</span>
     <select value={pkg} onChange={e=>{const value=e.target.value as TsoPackage|"to_be_confirmed";setSelectedPackage(value);if(value==="to_be_confirmed")setPreference("arrange_later");}} style={input}>
      <option value="core">Core — KSh 35,000/year</option>
