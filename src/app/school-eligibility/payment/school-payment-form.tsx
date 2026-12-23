@@ -14,6 +14,7 @@ export function SchoolPaymentForm({reference}:{reference:string}) {
  const [selectedPackage,setSelectedPackage]=useState<TsoPackage|"to_be_confirmed">("growth");
  const [changePackage,setChangePackage]=useState(false);
  const [paymentMethod,setPaymentMethod]=useState("not_available");
+ const [payNowMethod,setPayNowMethod]=useState<"card"|"mobile_money">("card");
  const [paymentDetails,setPaymentDetails]=useState("");
  const [preference,setPreference]=useState<"pay_now"|"arrange_later">("arrange_later");
  const [busy,setBusy]=useState(false);
@@ -32,7 +33,7 @@ export function SchoolPaymentForm({reference}:{reference:string}) {
  async function submit(){
   setBusy(true);setError("");
   try{
-   const response=await fetch("/api/school-eligibility/payment",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({application_reference:reference,package:pkg,payment_plan:plan,payment_preference:preference,payment_method:preference==="arrange_later"?paymentMethod:"",payment_details:preference==="arrange_later"?paymentDetails:""})});
+   const response=await fetch("/api/school-eligibility/payment",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({application_reference:reference,package:pkg,payment_plan:plan,payment_preference:preference,payment_method:preference==="arrange_later"?paymentMethod:payNowMethod,payment_details:preference==="arrange_later"?paymentDetails:""})});
    const result=await response.json();
    if(!response.ok||!result.success)throw new Error(result.message||"Unable to save your payment choice.");
    if(result.data.authorization_url){window.location.assign(result.data.authorization_url);return;}
@@ -88,6 +89,12 @@ export function SchoolPaymentForm({reference}:{reference:string}) {
     <input type="radio" name="payment-preference" checked={preference==="arrange_later"} onChange={()=>setPreference("arrange_later")} style={{marginTop:".25rem"}}/>
     <span><strong>Arrange payment with Elimu TSO</strong><br/><span style={{fontSize:"var(--text-sm)",color:"var(--color-muted)"}}>Submit your application now. The TSO team will contact your school to arrange payment.</span></span>
    </label>
+   {preference==="pay_now"&&<div style={{marginTop:"1rem",padding:"1rem",border:"1px solid var(--color-border)",borderRadius:"var(--radius-sm)"}}>
+    <h3 style={{fontSize:"var(--text-base)",marginTop:0}}>Choose a payment method</h3>
+    <p style={{fontSize:"var(--text-sm)",color:"var(--color-muted)"}}>Choose how you would like to pay on the secure Paystack checkout page. Only methods supported for this transaction will be offered.</p>
+    <label style={{display:"flex",gap:".65rem",alignItems:"center",padding:".7rem",border:"1px solid var(--color-border)",borderRadius:"var(--radius-sm)",marginBottom:".5rem",cursor:"pointer"}}><input type="radio" name="pay-now-method" checked={payNowMethod==="card"} onChange={()=>setPayNowMethod("card")}/><span><strong>Debit or credit card</strong><span style={{display:"block",fontSize:"var(--text-xs)",color:"var(--color-muted)"}}>Pay securely by card.</span></span></label>
+    <label style={{display:"flex",gap:".65rem",alignItems:"center",padding:".7rem",border:"1px solid var(--color-border)",borderRadius:"var(--radius-sm)",cursor:"pointer"}}><input type="radio" name="pay-now-method" checked={payNowMethod==="mobile_money"} onChange={()=>setPayNowMethod("mobile_money")}/><span><strong>Mobile money</strong><span style={{display:"block",fontSize:"var(--text-xs)",color:"var(--color-muted)"}}>Use mobile money where supported by Paystack for this transaction.</span></span></label>
+   </div>}
    {preference==="arrange_later"&&<div style={{marginTop:"1rem",padding:"1rem",border:"1px solid var(--color-border)",borderRadius:"var(--radius-sm)"}}>
     <h3 style={{fontSize:"var(--text-base)",marginTop:0}}>Payment method or details (optional)</h3>
     <p style={{fontSize:"var(--text-sm)",color:"var(--color-muted)"}}>Tell the Elimu TSO team how your school would prefer to pay. If your preferred method is not listed or no option is currently available, choose that and describe your preferred arrangement.</p>
@@ -102,7 +109,7 @@ export function SchoolPaymentForm({reference}:{reference:string}) {
   {error&&<p role="alert" className="card">{error}</p>}
   <div style={{display:"flex",gap:".75rem",flexWrap:"wrap"}}>
    <Link className="btn btn-ghost" href={`/school-eligibility?reference=${encodeURIComponent(reference)}&domain=${encodeURIComponent(details.domain)}`}>Back to edit school details</Link>
-   <button className="btn btn-primary" type="button" disabled={busy} onClick={submit}>{busy?"Submitting securely…":preference==="pay_now"?"Submit & continue to Paystack":"Submit application for Elimu TSO review"}</button>
+   <button className="btn btn-primary" type="button" disabled={busy} onClick={submit}>{busy?"Submitting securely…":preference==="pay_now"?"Submit & continue to secure checkout":"Submit application for Elimu TSO review"}</button>
   </div>
  </div>;
 }
