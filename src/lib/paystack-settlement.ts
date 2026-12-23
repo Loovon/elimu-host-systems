@@ -20,6 +20,7 @@ import {
 } from "@/lib/whmcs/actions";
 
 import { verifyPaystackTransaction } from "@/lib/paystack";
+import { bridgePost } from "@/lib/whmcs/client";
 
 export type PaystackSettlementResult =
   | {
@@ -374,6 +375,16 @@ async function settleTsoPayment(
       reference,
       "Paystack verified the TSO payment, but the shared payment ledger and TSO instalment could not be completed."
     );
+  }
+
+  // Reuse the existing TSO application notification and per-recipient retry
+  // tracking. This sends only after the ledger and instalment are paid.
+  const notice = await bridgePost<{ sent: boolean; status: string }>(
+    "NotifySchoolEligibilityApplication",
+    { client_id: payment.client_id, application_reference: applicationReference }
+  );
+  if (!notice.success || notice.data.sent !== true) {
+    console.error("[TSO payment] Payment verified; application notification needs retry", reference);
   }
 
   return { success: true, status: "succeeded", reference };
