@@ -1,7 +1,8 @@
 import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
 import { getSession } from "@/lib/whmcs/session";
-import { getPaystackPayment, getExternalTsoPaystackPayment, notifyVerifiedTsoPaystackPayment } from "@/lib/whmcs/actions";
+import { getPaystackPayment } from "@/lib/whmcs/actions";
+import { bridgePost } from "@/lib/whmcs/client";
 import { redirect, notFound } from "next/navigation";
 
 export const instant = false;
@@ -20,21 +21,17 @@ export default async function TsoPaymentStatusPage({ searchParams }: Props) {
   const session = await getSession();
   if (!session) redirect(`/login?next=${encodeURIComponent(`/school-eligibility/payment-status?reference=${reference}`)}`);
 
-  let payment: { client_id:number; status:string; amount_subunit:number };
-  if (reference.startsWith("EH-TSO-")) {
-    const external = await getExternalTsoPaystackPayment(reference);
-    if (!external.success || external.data.client_id !== session.clientId) notFound();
-    payment = external.data;
-  } else {
-    const legacy = await getPaystackPayment(reference);
-    if (!legacy.success || legacy.data.client_id !== session.clientId || legacy.data.payment_type !== "tso") notFound();
-    payment = legacy.data;
-  }
+  const result = await getPaystackPayment(reference);
+  if (!result.success || result.data.client_id !== session.clientId || result.data.payment_type !== "tso") notFound();
+  const payment = result.data;
 
-  // Opening the authenticated status page retries any recipient notification
-  // that was previously partial. The bridge tracks each recipient separately.
-  if (reference.startsWith("EH-TSO-") && payment.status === "succeeded") {
-    const notification = await notifyVerifiedTsoPaystackPayment(reference);
+  // Retry the existing per-recipient application notification if a previous
+  // verified payment notification was partial or mail transport was down.
+  if (payment.status === "succeeded" && payment.application_reference) {
+    const notification = await bridgePost<{ sent: boolean; status: string }>(
+      "NotifySchoolEligibilityApplication",
+      { client_id: payment.client_id, application_reference: payment.application_reference }
+    );
     if (!notification.success || !notification.data.sent) {
       console.error("[TSO payment] Notification remains pending for", reference);
     }
