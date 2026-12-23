@@ -494,8 +494,8 @@ export async function createPaystackPayment(
     "CreatePaystackPayment",
     {
       reference:         input.reference,
-      invoice_id:        input.invoice_id,
-      order_id:          input.order_id,
+      ...(input.invoice_id !== null ? { invoice_id: input.invoice_id } : {}),
+      ...(input.order_id !== null ? { order_id: input.order_id } : {}),
       payment_type:      input.payment_type ?? "hosting",
       client_id:         input.client_id,
       amount_subunit:    input.amount_subunit,
