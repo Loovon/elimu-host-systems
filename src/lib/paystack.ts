@@ -16,7 +16,7 @@ interface InitializePaystackInput {
   amount: number;
   currency: "KES" | "USD";
   reference: string;
-  channel: "card" | "mobile_money";
+  channel?: "card" | "mobile_money";
   metadata: {
     invoiceId: number;
     orderId?: number | null;
@@ -84,7 +84,14 @@ export async function initializePaystackTransaction(
     throw new Error("Invalid Paystack transaction reference.");
   }
 
-  const channels = input.currency === "KES" ? [input.channel] : ["card"];
+  // TSO supplies an explicit channel. Existing hosting/domain checkouts
+  // omit it, so preserve their KES Card + Mobile Money options and USD Card-only behaviour.
+  const channels: Array<"card" | "mobile_money"> =
+    input.currency === "KES"
+      ? input.channel
+        ? [input.channel]
+        : ["card", "mobile_money"]
+      : ["card"];
 
   const response = await fetch(
     "https://api.paystack.co/transaction/initialize",
