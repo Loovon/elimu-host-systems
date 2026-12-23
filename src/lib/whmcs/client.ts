@@ -58,6 +58,14 @@ function mapError(action: string, raw: string | undefined): string {
     return "Please enter a valid email address.";
   }
 
+  if (msg.includes("invalid telephone") || msg.includes("phone number")) {
+    return "The phone number could not be accepted. Leave it blank for now or check the number and try again.";
+  }
+
+  if (msg.includes("required custom field") || msg.includes("custom field value")) {
+    return "One additional account detail is required by our billing system. Please contact ElimuHost support so we can help complete your registration.";
+  }
+
   if (msg.includes("two factor") || msg.includes("2fa") || msg.includes("security code")) {
     return "TWO_FACTOR_REQUIRED";
   }
@@ -73,7 +81,7 @@ function mapError(action: string, raw: string | undefined): string {
   console.error(`[WHMCS] ${action}: WHMCS returned an error`, {
     message: (raw ?? "No error message returned").slice(0, 500),
   });
-  return "Something went wrong. Please try again or contact support.";
+  return "We couldn’t complete your registration just now. Please try again in a few minutes. If it still fails, contact ElimuHost support and tell us when you tried to register.";
 }
 
 export type BridgeResult<T> =
