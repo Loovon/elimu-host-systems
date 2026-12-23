@@ -516,13 +516,12 @@ function elimuTsoExternalPaymentCreate($params) {
     $amount = isset($params['amount_subunit']) ? (int)$params['amount_subunit'] : 0;
     $currency = isset($params['currency']) ? strtoupper((string)$params['currency']) : '';
     $method = isset($params['payment_method']) ? trim((string)$params['payment_method']) : '';
-    $url = isset($params['authorization_url']) ? trim((string)$params['authorization_url']) : '';
     if ($clientId <= 0 || !preg_match('/^EH-TSO-[0-9]+-[0-9a-f-]{36}$/i', $reference) ||
         !preg_match('/^ELU-[A-F0-9]{16}$/', $applicationReference) || $amount <= 0 ||
-        $currency !== 'KES' || !in_array($method, array('card','mobile_money'), true) ||
-        !filter_var($url, FILTER_VALIDATE_URL) || strpos($url, 'https://') !== 0) {
+        $currency !== 'KES' || !in_array($method, array('card','mobile_money'), true)) {
         elimuTsoPaymentFail(400, 'Invalid external TSO payment details');
     }
+    $pdo = null;
     try {
         $pdo = getDatabaseConnection();
         $pdo->beginTransaction();
@@ -541,27 +540,71 @@ function elimuTsoExternalPaymentCreate($params) {
             $pdo->rollBack();
             elimuTsoPaymentFail(409, 'A payment attempt already exists for this application');
         }
-        $existing = $pdo->prepare("SELECT reference, status FROM tso_external_payments WHERE reference=:reference");
+        $existing = $pdo->prepare("SELECT reference, status, client_id, amount_subunit, currency, payment_type, invoice_id, order_id FROM paystack_payments WHERE reference=:reference FOR UPDATE");
         $existing->execute(array(':reference'=>$reference));
         $found = $existing->fetch(PDO::FETCH_ASSOC);
         if ($found) {
-            $pdo->commit();
-            elimuTsoPaymentReply(200, array('success'=>true, 'data'=>array('created'=>true, 'reference'=>$reference, 'status'=>$found['status'])));
+            $same = (int)$found['client_id'] === $clientId &&
+                (int)$found['amount_subunit'] === $amount &&
+                strtoupper($found['currency']) === 'KES' &&
+                $found['payment_type'] === 'tso' &&
+                $found['invoice_id'] === null && $found['order_id'] === null;
+            if (!$same) {
+                $pdo->rollBack();
+                elimuTsoPaymentFail(409, 'Payment reference is already in use');
+            }
+        } else {
+            $insert = $pdo->prepare("INSERT INTO paystack_payments
+                (reference, invoice_id, order_id, payment_type, client_id, amount_subunit, currency,
+                 authorization_url, status, created_at, updated_at)
+                VALUES (:reference, NULL, NULL, 'tso', :client, :amount, 'KES', '', 'initialized', UTC_TIMESTAMP(), UTC_TIMESTAMP())");
+            $insert->execute(array(':reference'=>$reference, ':client'=>$clientId, ':amount'=>$amount));
         }
-        $insert = $pdo->prepare("INSERT INTO tso_external_payments (reference, application_reference, client_id, amount_subunit, currency, payment_method, authorization_url, status, created_at, updated_at) VALUES (:reference,:app,:client,:amount,'KES',:method,:url,'initialized',UTC_TIMESTAMP(),UTC_TIMESTAMP())");
-        $insert->execute(array(':reference'=>$reference, ':app'=>$applicationReference, ':client'=>$clientId, ':amount'=>$amount, ':method'=>$method, ':url'=>$url));
-        $update = $pdo->prepare("UPDATE school_eligibility_payment_plans SET payment_reference=:reference, payment_status='pending', invoice_id=NULL, updated_at=UTC_TIMESTAMP() WHERE application_reference=:app AND client_id=:client");
-        $update->execute(array(':reference'=>$reference, ':app'=>$applicationReference, ':client'=>$clientId));
+        $update = $pdo->prepare("UPDATE school_eligibility_payment_plans
+            SET payment_reference=:reference, payment_status='pending', invoice_id=NULL, updated_at=UTC_TIMESTAMP()
+            WHERE application_reference=:app AND client_id=:client
+              AND (payment_reference IS NULL OR payment_reference=:same_reference)");
+        $update->execute(array(':reference'=>$reference, ':app'=>$applicationReference, ':client'=>$clientId, ':same_reference'=>$reference));
         if ($update->rowCount() !== 1) {
-            $pdo->rollBack();
-            elimuTsoPaymentFail(409, 'Could not attach the external payment to the application');
+            $check = $pdo->prepare("SELECT payment_reference FROM school_eligibility_payment_plans WHERE application_reference=:app AND client_id=:client");
+            $check->execute(array(':app'=>$applicationReference, ':client'=>$clientId));
+            $saved = $check->fetch(PDO::FETCH_ASSOC);
+            if (!$saved || $saved['payment_reference'] !== $reference) {
+                $pdo->rollBack();
+                elimuTsoPaymentFail(409, 'Could not attach the payment reference to the application');
+            }
         }
         $pdo->commit();
         elimuTsoPaymentReply(200, array('success'=>true, 'data'=>array('created'=>true, 'reference'=>$reference, 'status'=>'initialized')));
     } catch (Exception $e) {
         if ($pdo && $pdo->inTransaction()) $pdo->rollBack();
-        error_log('ElimuHost external TSO payment creation failed: '.$e->getMessage());
-        elimuTsoPaymentFail(500, 'Unable to save the external TSO payment');
+        error_log('ElimuHost TSO payment ledger creation failed: '.$e->getMessage());
+        elimuTsoPaymentFail(500, 'Unable to save the TSO payment record');
+    }
+}
+
+function elimuTsoExternalPaymentAttach($params) {
+    $reference = isset($params['reference']) ? trim((string)$params['reference']) : '';
+    $url = isset($params['authorization_url']) ? trim((string)$params['authorization_url']) : '';
+    if (!preg_match('/^EH-TSO-[0-9]+-[0-9a-f-]{36}$/i', $reference) ||
+        !filter_var($url, FILTER_VALIDATE_URL) || strpos($url, 'https://') !== 0 ||
+        strpos(parse_url($url, PHP_URL_HOST), 'paystack') === false) {
+        elimuTsoPaymentFail(400, 'Invalid Paystack authorization URL');
+    }
+    try {
+        $pdo = getDatabaseConnection();
+        $q = $pdo->prepare("UPDATE paystack_payments SET authorization_url=:url, updated_at=UTC_TIMESTAMP()
+            WHERE reference=:reference AND payment_type='tso' AND invoice_id IS NULL AND order_id IS NULL
+              AND status='initialized'");
+        $q->execute(array(':url'=>$url, ':reference'=>$reference));
+        $check = $pdo->prepare("SELECT authorization_url FROM paystack_payments WHERE reference=:reference AND payment_type='tso' AND invoice_id IS NULL AND order_id IS NULL");
+        $check->execute(array(':reference'=>$reference));
+        $row = $check->fetch(PDO::FETCH_ASSOC);
+        $ok = $row && $row['authorization_url'] === $url;
+        elimuTsoPaymentReply($ok ? 200 : 409, array('success'=>$ok, 'data'=>array('attached'=>$ok)));
+    } catch (Exception $e) {
+        error_log('ElimuHost TSO authorization URL attachment failed: '.$e->getMessage());
+        elimuTsoPaymentFail(500, 'Unable to attach the Paystack authorization URL');
     }
 }
 
@@ -570,15 +613,19 @@ function elimuTsoExternalPaymentGet($params) {
     if (!preg_match('/^EH-TSO-[0-9]+-[0-9a-f-]{36}$/i', $reference)) elimuTsoPaymentFail(400, 'Invalid TSO payment reference');
     try {
         $pdo = getDatabaseConnection();
-        $q = $pdo->prepare("SELECT reference, application_reference, client_id, amount_subunit, currency, payment_method, authorization_url, status, paystack_transaction_id, created_at, verified_at, last_error FROM tso_external_payments WHERE reference=:reference LIMIT 1");
+        $q = $pdo->prepare("SELECT p.reference, sp.application_reference, p.client_id, p.amount_subunit, p.currency,
+            sp.payment_method, p.authorization_url, p.status, p.paystack_transaction_id, p.verified_at, p.last_error
+            FROM paystack_payments p
+            JOIN school_eligibility_payment_plans sp ON sp.payment_reference=p.reference AND sp.client_id=p.client_id
+            WHERE p.reference=:reference AND p.payment_type='tso' AND p.invoice_id IS NULL AND p.order_id IS NULL LIMIT 1");
         $q->execute(array(':reference'=>$reference));
         $row = $q->fetch(PDO::FETCH_ASSOC);
-        if (!$row) elimuTsoPaymentFail(404, 'External TSO payment not found');
+        if (!$row) elimuTsoPaymentFail(404, 'TSO payment not found');
         $row['client_id']=(int)$row['client_id']; $row['amount_subunit']=(int)$row['amount_subunit'];
         elimuTsoPaymentReply(200, array('success'=>true, 'data'=>$row));
     } catch (Exception $e) {
-        error_log('ElimuHost external TSO payment lookup failed: '.$e->getMessage());
-        elimuTsoPaymentFail(500, 'Unable to retrieve external TSO payment');
+        error_log('ElimuHost TSO payment lookup failed: '.$e->getMessage());
+        elimuTsoPaymentFail(500, 'Unable to retrieve TSO payment');
     }
 }
 
@@ -587,15 +634,16 @@ function elimuTsoExternalPaymentClaim($params) {
     if (!preg_match('/^EH-TSO-[0-9]+-[0-9a-f-]{36}$/i', $reference)) elimuTsoPaymentFail(400, 'Invalid TSO payment reference');
     try {
         $pdo = getDatabaseConnection();
-        $q = $pdo->prepare("UPDATE tso_external_payments SET status='processing', updated_at=UTC_TIMESTAMP() WHERE reference=:reference AND status='initialized'");
+        $q = $pdo->prepare("UPDATE paystack_payments SET status='processing', updated_at=UTC_TIMESTAMP()
+            WHERE reference=:reference AND payment_type='tso' AND invoice_id IS NULL AND order_id IS NULL AND status='initialized'");
         $q->execute(array(':reference'=>$reference));
-        $check = $pdo->prepare("SELECT status FROM tso_external_payments WHERE reference=:reference");
+        $check = $pdo->prepare("SELECT status FROM paystack_payments WHERE reference=:reference AND payment_type='tso' AND invoice_id IS NULL AND order_id IS NULL");
         $check->execute(array(':reference'=>$reference)); $row=$check->fetch(PDO::FETCH_ASSOC);
-        if (!$row) elimuTsoPaymentFail(404, 'External TSO payment not found');
+        if (!$row) elimuTsoPaymentFail(404, 'TSO payment not found');
         elimuTsoPaymentReply(200, array('success'=>true, 'data'=>array('claimed'=>$q->rowCount()===1, 'status'=>$row['status'])));
     } catch (Exception $e) {
-        error_log('ElimuHost external TSO payment claim failed: '.$e->getMessage());
-        elimuTsoPaymentFail(500, 'Unable to claim external TSO payment');
+        error_log('ElimuHost TSO payment claim failed: '.$e->getMessage());
+        elimuTsoPaymentFail(500, 'Unable to claim TSO payment');
     }
 }
 
@@ -606,27 +654,39 @@ function elimuTsoExternalPaymentComplete($params) {
     $pdo = null;
     try {
         $pdo=getDatabaseConnection(); $pdo->beginTransaction();
-        $q=$pdo->prepare("SELECT application_reference, client_id, status, paystack_transaction_id FROM tso_external_payments WHERE reference=:reference FOR UPDATE");
+        $q=$pdo->prepare("SELECT reference, client_id, amount_subunit, currency, invoice_id, order_id, status, paystack_transaction_id
+            FROM paystack_payments WHERE reference=:reference AND payment_type='tso' FOR UPDATE");
         $q->execute(array(':reference'=>$reference)); $payment=$q->fetch(PDO::FETCH_ASSOC);
-        if (!$payment || !in_array($payment['status'],array('processing','succeeded'),true) ||
+        if (!$payment || $payment['invoice_id'] !== null || $payment['order_id'] !== null ||
+            !in_array($payment['status'],array('processing','succeeded'),true) ||
             ($payment['paystack_transaction_id'] !== null && $payment['paystack_transaction_id'] !== $transactionId)) {
-            $pdo->rollBack(); elimuTsoPaymentFail(409,'External TSO payment is not eligible for completion');
+            $pdo->rollBack(); elimuTsoPaymentFail(409,'TSO payment ledger is not eligible for completion');
         }
-        $plan=$pdo->prepare("SELECT payment_reference, payment_status FROM school_eligibility_payment_plans WHERE application_reference=:app AND client_id=:client FOR UPDATE");
-        $plan->execute(array(':app'=>$payment['application_reference'],':client'=>(int)$payment['client_id'])); $row=$plan->fetch(PDO::FETCH_ASSOC);
-        if (!$row || $row['payment_reference'] !== $reference || !in_array($row['payment_status'],array('pending','paid'),true)) {
+        $plan=$pdo->prepare("SELECT application_reference, installment_amount, currency, payment_reference, payment_status
+            FROM school_eligibility_payment_plans WHERE payment_reference=:reference AND client_id=:client FOR UPDATE");
+        $plan->execute(array(':reference'=>$reference,':client'=>(int)$payment['client_id'])); $row=$plan->fetch(PDO::FETCH_ASSOC);
+        if (!$row || $row['currency'] !== 'KES' || strtoupper($payment['currency']) !== 'KES' ||
+            (int)round((float)$row['installment_amount']*100) !== (int)$payment['amount_subunit'] ||
+            !in_array($row['payment_status'],array('pending','paid'),true)) {
             $pdo->rollBack(); elimuTsoPaymentFail(409,'Verified payment does not match the saved TSO application');
         }
-        $u=$pdo->prepare("UPDATE tso_external_payments SET status='succeeded', paystack_transaction_id=:txn, paystack_status='success', verified_at=COALESCE(verified_at,UTC_TIMESTAMP()), last_error=NULL, updated_at=UTC_TIMESTAMP() WHERE reference=:reference AND status IN ('processing','succeeded') AND (paystack_transaction_id IS NULL OR paystack_transaction_id=:same)");
+        $u=$pdo->prepare("UPDATE paystack_payments SET status='succeeded', paystack_transaction_id=:txn,
+            paystack_status='success', verified_at=COALESCE(verified_at,UTC_TIMESTAMP()), last_error=NULL, updated_at=UTC_TIMESTAMP()
+            WHERE reference=:reference AND payment_type='tso' AND invoice_id IS NULL AND order_id IS NULL
+              AND status IN ('processing','succeeded') AND (paystack_transaction_id IS NULL OR paystack_transaction_id=:same)");
         $u->execute(array(':txn'=>$transactionId,':reference'=>$reference,':same'=>$transactionId));
-        $p=$pdo->prepare("UPDATE school_eligibility_payment_plans SET payment_status='paid', updated_at=UTC_TIMESTAMP() WHERE application_reference=:app AND client_id=:client AND payment_reference=:reference");
-        $p->execute(array(':app'=>$payment['application_reference'],':client'=>(int)$payment['client_id'],':reference'=>$reference));
+        $p=$pdo->prepare("UPDATE school_eligibility_payment_plans SET payment_status='paid', updated_at=UTC_TIMESTAMP()
+            WHERE application_reference=:app AND client_id=:client AND payment_reference=:reference");
+        $p->execute(array(':app'=>$row['application_reference'],':client'=>(int)$payment['client_id'],':reference'=>$reference));
+        if ($p->rowCount() !== 1 && $row['payment_status'] !== 'paid') {
+            $pdo->rollBack(); elimuTsoPaymentFail(409,'Could not mark the verified TSO instalment paid');
+        }
         $pdo->commit();
-        elimuTsoPaymentReply(200,array('success'=>true,'data'=>array('completed'=>true,'status'=>'succeeded','application_reference'=>$payment['application_reference'],'client_id'=>(int)$payment['client_id'])));
+        elimuTsoPaymentReply(200,array('success'=>true,'data'=>array('completed'=>true,'status'=>'succeeded','application_reference'=>$row['application_reference'],'client_id'=>(int)$payment['client_id'])));
     } catch (Exception $e) {
         if ($pdo && $pdo->inTransaction()) $pdo->rollBack();
-        error_log('ElimuHost external TSO payment completion failed: '.$e->getMessage());
-        elimuTsoPaymentFail(500,'Unable to complete verified external TSO payment');
+        error_log('ElimuHost verified TSO completion failed: '.$e->getMessage());
+        elimuTsoPaymentFail(500,'Unable to complete verified TSO payment');
     }
 }
 
@@ -636,12 +696,13 @@ function elimuTsoExternalPaymentReconcile($params) {
     if (!preg_match('/^EH-TSO-[0-9]+-[0-9a-f-]{36}$/i', $reference)) elimuTsoPaymentFail(400,'Invalid TSO payment reference');
     try {
         $pdo=getDatabaseConnection();
-        $q=$pdo->prepare("UPDATE tso_external_payments SET status='reconciliation_required', last_error=:error, updated_at=UTC_TIMESTAMP() WHERE reference=:reference AND status<>'succeeded'");
+        $q=$pdo->prepare("UPDATE paystack_payments SET status='reconciliation_required', last_error=:error, updated_at=UTC_TIMESTAMP()
+            WHERE reference=:reference AND payment_type='tso' AND status<>'succeeded'");
         $q->execute(array(':error'=>$error,':reference'=>$reference));
         elimuTsoPaymentReply(200,array('success'=>true,'data'=>array('flagged'=>$q->rowCount()===1,'status'=>'reconciliation_required')));
     } catch (Exception $e) {
-        error_log('ElimuHost external TSO payment reconciliation failed: '.$e->getMessage());
-        elimuTsoPaymentFail(500,'Unable to flag external TSO payment for reconciliation');
+        error_log('ElimuHost TSO reconciliation failed: '.$e->getMessage());
+        elimuTsoPaymentFail(500,'Unable to flag TSO payment for reconciliation');
     }
 }
 
@@ -650,19 +711,23 @@ function elimuTsoExternalPaymentNotify($params) {
     if (!preg_match('/^EH-TSO-[0-9]+-[0-9a-f-]{36}$/i', $reference)) elimuTsoPaymentFail(400,'Invalid verified payment reference');
     try {
         $pdo=getDatabaseConnection();
-        $q=$pdo->prepare("SELECT p.application_reference,p.client_id,p.amount_subunit,p.currency,p.payment_method,p.status AS payment_record_status,p.paystack_transaction_id,p.verified_at,a.* FROM tso_external_payments p JOIN school_eligibility_applications a ON a.application_reference=p.application_reference WHERE p.reference=:reference AND p.status='succeeded' LIMIT 1");
+        $q=$pdo->prepare("SELECT p.reference,p.client_id,p.amount_subunit,p.currency,p.status AS payment_record_status,
+            p.paystack_transaction_id,p.verified_at,sp.application_reference,sp.payment_method,sp.package,sp.payment_plan,
+            sp.installment_amount,sp.payment_details,a.*
+            FROM paystack_payments p
+            JOIN school_eligibility_payment_plans sp ON sp.payment_reference=p.reference AND sp.client_id=p.client_id
+            JOIN school_eligibility_applications a ON a.application_reference=sp.application_reference
+            WHERE p.reference=:reference AND p.payment_type='tso' AND p.invoice_id IS NULL AND p.order_id IS NULL
+              AND p.status='succeeded' LIMIT 1");
         $q->execute(array(':reference'=>$reference)); $row=$q->fetch(PDO::FETCH_ASSOC);
-        if (!$row) elimuTsoPaymentFail(409,'Only verified external TSO payments can be notified');
-        $planQ=$pdo->prepare("SELECT package,payment_plan,installment_amount,payment_preference,payment_method,payment_details FROM school_eligibility_payment_plans WHERE application_reference=:app AND client_id=:client LIMIT 1");
-        $planQ->execute(array(':app'=>$row['application_reference'],':client'=>(int)$row['client_id'])); $plan=$planQ->fetch(PDO::FETCH_ASSOC);
-        if (!$plan) elimuTsoPaymentFail(404,'TSO payment plan not found');
+        if (!$row) elimuTsoPaymentFail(409,'Only verified TSO payments can be notified');
         $docsQ=$pdo->prepare('SELECT original_filename FROM school_eligibility_documents WHERE application_id=(SELECT id FROM school_eligibility_applications WHERE application_reference=:app LIMIT 1) ORDER BY id');
         $docsQ->execute(array(':app'=>$row['application_reference']));
         $documentNames=$docsQ->fetchAll(PDO::FETCH_COLUMN);
-        $stateQ=$pdo->prepare("SELECT payment_notification_registrations_sent,payment_notification_other_services_sent FROM tso_external_payments WHERE reference=:reference");
+        $stateQ=$pdo->prepare("SELECT payment_notification_registrations_sent,payment_notification_other_services_sent FROM paystack_payments WHERE reference=:reference");
         $stateQ->execute(array(':reference'=>$reference)); $sentState=$stateQ->fetch(PDO::FETCH_ASSOC);
         $recipients=array('registrations'=>'tso-registrations@elimu.co.ke','other_services'=>'tso-other-services@elimu.co.ke');
-        $sentAll=true; $errors=array();
+        $errors=array();
         $safe=function($v){return str_replace(array("\r","\n"),' ',(string)$v);};
         $escape=function($v){return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');};
         $rows=array(
@@ -670,11 +735,12 @@ function elimuTsoExternalPaymentNotify($params) {
             'School name'=>$row['school_name'],'Registration / recognition number'=>$row['registration_number'],
             'Official school email'=>$row['school_email'],'School telephone'=>$row['school_phone'],'School category'=>$row['school_type'],
             'County'=>$row['county'],'Authorised contact'=>$row['contact_name'],'Contact role'=>$row['contact_role'],
-            'TSO package'=>ucfirst($plan['package']),'Payment schedule'=>ucfirst($plan['payment_plan']),
-            'Payment preference'=>'Pay first instalment now','Instalment amount'=>'KES '.number_format(((int)$row['amount_subunit'])/100,2),
+            'TSO package'=>ucfirst($row['package']),'Payment schedule'=>ucfirst($row['payment_plan']),
+            'Payment preference'=>'Pay first instalment now',
+            'Instalment amount'=>'KES '.number_format(((int)$row['amount_subunit'])/100,2),
             'Payment status'=>'Verified / paid','Payment method'=>$row['payment_method'],
             'Paystack reference'=>$reference,'Paystack transaction ID'=>$row['paystack_transaction_id'],
-            'Verified at'=>$row['verified_at'],'School payment instructions'=>$plan['payment_details'] ?: 'None',
+            'Verified at'=>$row['verified_at'],'School payment instructions'=>$row['payment_details'] ?: 'None',
             'Supporting documents'=>count($documentNames) ? implode(', ',$documentNames) : 'None uploaded',
         );
         $htmlRows='';
@@ -686,12 +752,13 @@ function elimuTsoExternalPaymentNotify($params) {
             $column='payment_notification_'.$key.'_sent';
             if ((int)$sentState[$column]===1) continue;
             $ok=mail($recipient,'Verified TSO payment: '.$row['application_reference'],$body,implode("\r\n",array('From: ElimuHost TSO <'.$safe($from).'>','Reply-To: '.$safe($from),'MIME-Version: 1.0','Content-Type: text/html; charset=UTF-8')));
-            if($ok){$u=$pdo->prepare("UPDATE tso_external_payments SET ".$column."=1,updated_at=UTC_TIMESTAMP() WHERE reference=:reference");$u->execute(array(':reference'=>$reference));}
-            else {$sentAll=false;$errors[]=$key;}
+            if($ok){$u=$pdo->prepare("UPDATE paystack_payments SET ".$column."=1,updated_at=UTC_TIMESTAMP() WHERE reference=:reference");$u->execute(array(':reference'=>$reference));}
+            else {$errors[]=$key;}
         }
-        $state=$pdo->prepare("SELECT payment_notification_registrations_sent,payment_notification_other_services_sent FROM tso_external_payments WHERE reference=:reference");$state->execute(array(':reference'=>$reference));$final=$state->fetch(PDO::FETCH_ASSOC);
+        $state=$pdo->prepare("SELECT payment_notification_registrations_sent,payment_notification_other_services_sent FROM paystack_payments WHERE reference=:reference");
+        $state->execute(array(':reference'=>$reference));$final=$state->fetch(PDO::FETCH_ASSOC);
         $sent=(int)$final['payment_notification_registrations_sent']===1&&(int)$final['payment_notification_other_services_sent']===1;
-        $pdo->prepare("UPDATE tso_external_payments SET payment_notification_status=:status,payment_notification_last_error=:error,updated_at=UTC_TIMESTAMP() WHERE reference=:reference")->execute(array(':status'=>$sent?'sent':'partial',':error'=>$sent?null:implode(',',$errors),':reference'=>$reference));
+        $pdo->prepare("UPDATE paystack_payments SET payment_notification_status=:status,payment_notification_last_error=:error,updated_at=UTC_TIMESTAMP() WHERE reference=:reference")->execute(array(':status'=>$sent?'sent':'partial',':error'=>$sent?null:implode(',',$errors),':reference'=>$reference));
         elimuTsoPaymentReply(200,array('success'=>true,'data'=>array('sent'=>$sent,'status'=>$sent?'sent':'partial')));
     } catch (Exception $e) {
         error_log('ElimuHost verified TSO payment notification failed: '.$e->getMessage());
@@ -699,8 +766,8 @@ function elimuTsoExternalPaymentNotify($params) {
     }
 }
 
-
 if ($action === 'CreateExternalTsoPaystackPayment') elimuTsoExternalPaymentCreate($params);
+if ($action === 'AttachExternalTsoPaystackPayment') elimuTsoExternalPaymentAttach($params);
 if ($action === 'GetExternalTsoPaystackPayment') elimuTsoExternalPaymentGet($params);
 if ($action === 'ClaimExternalTsoPaystackPayment') elimuTsoExternalPaymentClaim($params);
 if ($action === 'CompleteExternalTsoPaystackPayment') elimuTsoExternalPaymentComplete($params);
