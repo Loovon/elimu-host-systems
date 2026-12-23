@@ -16,6 +16,7 @@ interface InitializePaystackInput {
   amount: number;
   currency: "KES" | "USD";
   reference: string;
+  channel: "card" | "mobile_money";
   metadata: {
     invoiceId: number;
     orderId?: number | null;
@@ -83,10 +84,7 @@ export async function initializePaystackTransaction(
     throw new Error("Invalid Paystack transaction reference.");
   }
 
-  const channels =
-    input.currency === "KES"
-      ? ["card", "mobile_money"]
-      : ["card"];
+  const channels = input.currency === "KES" ? [input.channel] : ["card"];
 
   const response = await fetch(
     "https://api.paystack.co/transaction/initialize",
