@@ -724,8 +724,12 @@ function elimuTsoExternalPaymentNotify($params) {
         $docsQ=$pdo->prepare('SELECT original_filename FROM school_eligibility_documents WHERE application_id=(SELECT id FROM school_eligibility_applications WHERE application_reference=:app LIMIT 1) ORDER BY id');
         $docsQ->execute(array(':app'=>$row['application_reference']));
         $documentNames=$docsQ->fetchAll(PDO::FETCH_COLUMN);
-        $stateQ=$pdo->prepare("SELECT payment_notification_registrations_sent,payment_notification_other_services_sent FROM paystack_payments WHERE reference=:reference");
+        // Serialize notification retries for this payment so two webhook/status
+        // requests cannot both send the same recipient notification concurrently.
+        $pdo->beginTransaction();
+        $stateQ=$pdo->prepare("SELECT payment_notification_registrations_sent,payment_notification_other_services_sent FROM paystack_payments WHERE reference=:reference FOR UPDATE");
         $stateQ->execute(array(':reference'=>$reference)); $sentState=$stateQ->fetch(PDO::FETCH_ASSOC);
+        if (!$sentState) { $pdo->rollBack(); elimuTsoPaymentFail(404,'TSO notification state not found'); }
         $recipients=array('registrations'=>'tso-registrations@elimu.co.ke','other_services'=>'tso-other-services@elimu.co.ke');
         $errors=array();
         $safe=function($v){return str_replace(array("\r","\n"),' ',(string)$v);};
@@ -759,8 +763,10 @@ function elimuTsoExternalPaymentNotify($params) {
         $state->execute(array(':reference'=>$reference));$final=$state->fetch(PDO::FETCH_ASSOC);
         $sent=(int)$final['payment_notification_registrations_sent']===1&&(int)$final['payment_notification_other_services_sent']===1;
         $pdo->prepare("UPDATE paystack_payments SET payment_notification_status=:status,payment_notification_last_error=:error,updated_at=UTC_TIMESTAMP() WHERE reference=:reference")->execute(array(':status'=>$sent?'sent':'partial',':error'=>$sent?null:implode(',',$errors),':reference'=>$reference));
+        $pdo->commit();
         elimuTsoPaymentReply(200,array('success'=>true,'data'=>array('sent'=>$sent,'status'=>$sent?'sent':'partial')));
     } catch (Exception $e) {
+        if ($pdo && $pdo->inTransaction()) $pdo->rollBack();
         error_log('ElimuHost verified TSO payment notification failed: '.$e->getMessage());
         elimuTsoPaymentFail(500,'Unable to send verified TSO payment notification');
     }
