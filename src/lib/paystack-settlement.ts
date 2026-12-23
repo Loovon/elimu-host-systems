@@ -802,33 +802,6 @@ export async function settlePaystackPayment(
     };
   }
 
-  // TSO settlement: WHMCS invoice payment is the end of the payment
-  // workflow. Never accept a WHMCS order, provision hosting, or invoke EPP.
-  if (payment.payment_type === "tso") {
-    if (payment.order_id !== null) {
-      return flagForReconciliation(reference, "TSO payment unexpectedly contains a WHMCS order ID.");
-    }
-
-    const metadata = parsePaystackMetadata(transaction.metadata);
-    const applicationReference = metadata && typeof metadata.applicationReference === "string"
-      ? metadata.applicationReference : "";
-    if (!/^ELU-[A-F0-9]{16}$/.test(applicationReference)) {
-      return flagForReconciliation(reference, "The verified TSO payment did not contain a valid school application reference.");
-    }
-
-    const completed = await completeVerifiedTsoPaystackPayment({
-      clientId: payment.client_id,
-      applicationReference,
-      paymentReference: reference,
-      transactionId,
-    });
-    if (!completed.success || completed.data.completed !== true) {
-      return flagForReconciliation(reference, "The verified WHMCS payment could not be atomically reconciled with its TSO application.");
-    }
-
-    return { success: true, status: "succeeded", reference };
-  }
-
   // Hosting settlement: inspect and accept the WHMCS order.
   if (payment.order_id === null) {
     return flagForReconciliation(
