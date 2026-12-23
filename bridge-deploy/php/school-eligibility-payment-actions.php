@@ -707,7 +707,8 @@ function elimuTsoCompleteLedgerPayment($params) {
 if ($action === 'CreatePaystackPayment' && isset($params['payment_type']) && $params['payment_type'] === 'tso') {
     elimuTsoCreateLedgerPayment($params);
 }
-if ($action === 'AttachPaystackAuthorizationUrl') {
+if ($action === 'AttachPaystackAuthorizationUrl' &&
+    isset($params['reference']) && strpos((string)$params['reference'], 'EH-TSO-') === 0) {
     elimuTsoAttachLedgerAuthorization($params);
 }
 if ($action === 'GetPaystackPayment') {
