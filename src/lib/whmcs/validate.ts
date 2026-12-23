@@ -79,7 +79,6 @@ export function validateRegister(i: RegisterInput): FieldError[] {
     maxLen(i.city,          "city",        "City / Town",   50),
     required(i.state,       "state",       "County / State"),
     maxLen(i.state,         "state",       "County / State", 50),
-    required(i.postcode,    "postcode",    "Postcode"),
     maxLen(i.postcode,      "postcode",    "Postcode",      10),
     required(i.country,     "country",     "Country"),
     maxLen(i.country,       "country",     "Country",        2),
