@@ -70,7 +70,9 @@ function mapError(action: string, raw: string | undefined): string {
     return "This account has been temporarily locked. Please try again later or contact support.";
   }
 
-  console.error(`[WHMCS] ${action}: WHMCS returned an error`);
+  console.error(`[WHMCS] ${action}: WHMCS returned an error`, {
+    message: (raw ?? "No error message returned").slice(0, 500),
+  });
   return "Something went wrong. Please try again or contact support.";
 }
 
