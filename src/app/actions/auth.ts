@@ -31,7 +31,7 @@ export async function registerAction(
     city:        get("city"),
     state:       get("state"),
     postcode:    get("postcode"),
-    country:     get("country") || "KE",
+    country:     get("country"),
     password:    get("password"),
     confirm:     get("confirm"),
     honeypot:    get("website"), // hidden honeypot field named "website"
@@ -61,6 +61,7 @@ export async function registerAction(
     state:       input.state.trim(),
     postcode:    input.postcode.trim(),
     country:     input.country.trim().toUpperCase(),
+    skipvalidation: true,
     phonenumber: input.phonenumber.trim(),
     currency:    kesCurrencyId,
     password2:   input.password,
