@@ -1,6 +1,6 @@
 ﻿import { NextRequest, NextResponse } from "next/server";
 import { settlePaystackPayment }    from "@/lib/paystack-settlement";
-import { getPaystackPayment, getExternalTsoPaystackPayment } from "@/lib/whmcs/actions";
+import { getPaystackPayment } from "@/lib/whmcs/actions";
 
 export async function GET(request: NextRequest) {
   const reference = request.nextUrl.searchParams.get("reference");
@@ -29,16 +29,11 @@ export async function GET(request: NextRequest) {
   let statusPath = "/payment/status";
 
   try {
-    if (reference.startsWith("EH-TSO-")) {
-      const paymentResult = await getExternalTsoPaystackPayment(reference);
-      if (paymentResult.success) statusPath = "/school-eligibility/payment-status";
-    } else {
-      const paymentResult = await getPaystackPayment(reference);
-      if (paymentResult.success && paymentResult.data.payment_type === "domain_registration") {
-        statusPath = "/domain-checkout/confirmation";
-      } else if (paymentResult.success && paymentResult.data.payment_type === "tso") {
-        statusPath = "/school-eligibility/payment-status";
-      }
+    const paymentResult = await getPaystackPayment(reference);
+    if (paymentResult.success && paymentResult.data.payment_type === "domain_registration") {
+      statusPath = "/domain-checkout/confirmation";
+    } else if (paymentResult.success && paymentResult.data.payment_type === "tso") {
+      statusPath = "/school-eligibility/payment-status";
     }
   } catch {
     // Fall through to generic status page on error
