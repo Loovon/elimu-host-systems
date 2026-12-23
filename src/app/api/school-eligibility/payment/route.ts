@@ -40,7 +40,7 @@ export async function POST(request:Request) {
     return reply(400,{success:false,message:"Choose a valid package, payment plan and payment preference."});
   const validatedPaymentPreference: TsoPaymentPreference = paymentPreference;
 
-  const application=await bridgePost<{status:string;domain:string;package:string}>("GetSchoolEligibilityApplication",{
+  const application=await bridgePost<{status:string;domain:string;package:string;school_email:string}>("GetSchoolEligibilityApplication",{
     client_id:session.clientId,application_reference:applicationReference
   });
   if(!application.success)return reply(404,{success:false,message:"The saved school application could not be found."});
@@ -97,8 +97,7 @@ export async function POST(request:Request) {
   const paymentReference=`EH-TSO-${session.clientId}-${randomUUID()}`;
   try {
     const initialized=await initializePaystackTransaction({
-      email: typeof body.school_email === "string" && /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(body.school_email)
-        ? body.school_email.trim() : "",
+      email: application.data.school_email,
       amount:amountSubunit,currency:"KES",reference:paymentReference,
       channel:paymentMethod as "card"|"mobile_money",
       metadata:{clientId:session.clientId,applicationReference,paymentType:"tso",paymentReference,package:schoolPackage,paymentPlan}
