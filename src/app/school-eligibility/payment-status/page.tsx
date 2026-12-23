@@ -15,7 +15,7 @@ type Props = { searchParams: Promise<{ reference?: string }> };
 
 export default async function TsoPaymentStatusPage({ searchParams }: Props) {
   const { reference = "" } = await searchParams;
-  if (!/^EH-(?:TSO-)?\\d+-[0-9a-f-]{36}$/i.test(reference)) notFound();
+  if (!/^EH-(?:TSO-)?\d+-[0-9a-f-]{36}$/i.test(reference)) notFound();
 
   const session = await getSession();
   if (!session) redirect(`/login?next=${encodeURIComponent(`/school-eligibility/payment-status?reference=${reference}`)}`);
