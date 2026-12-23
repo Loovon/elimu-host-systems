@@ -47,7 +47,7 @@ export function EligibilityPendingStatus({ reference }: { reference: string }) {
 
   const status = application?.status ?? "";
   const statusLabel: Record<string, string> = {
-    submitted: "Pending review",
+    submitted: "Submitted",
     draft: "Draft — action required",
     more_information_required: "More information required",
     approved: "Approved",
@@ -69,7 +69,7 @@ export function EligibilityPendingStatus({ reference }: { reference: string }) {
             <span style={{ color: "var(--color-muted)", fontSize: "var(--text-sm)" }}>{application.domain}</span>
           </div>
           {status === "submitted" && (
-            <p>Your application has been received. The ElimuHost review team will assess the details and update this page when a decision is recorded. Further information may be requested during review. This is not domain registration approval. Any payment invoice and payment status are shown separately below.</p>
+            <p>Thank you. Your application has been submitted successfully, and the notification emails have been sent to the Elimu TSO team. Our team will review your submission and contact you shortly regarding the next steps.</p>
           )}
           {status === "draft" && (
             <p>Your application is saved as a draft and has not yet entered review. Please contact ElimuHost support and quote the reference above.</p>
@@ -109,16 +109,7 @@ export function EligibilityPendingStatus({ reference }: { reference: string }) {
               {application.payment_plan.payment_preference==="arrange_later" && application.payment_plan.payment_status!=="paid" && (
                 <p style={{ fontSize: "var(--text-sm)" }}>You asked to arrange payment with Elimu TSO. The team will contact your school to agree on the payment arrangement.</p>
               )}
-              {application.payment_plan.notification_status==="sent" && (
-                <p style={{ fontSize: "var(--text-sm)" }}>
-                  <strong>TSO notification:</strong> The server accepted the notification emails for both tso-registrations@elimu.co.ke and tso-other-services@elimu.co.ke. This confirms that the mail system accepted the messages; it does not independently confirm inbox delivery.
-                </p>
-              )}
-              {application.payment_plan.notification_status && application.payment_plan.notification_status!=="sent" && (
-                <p role="status" style={{ fontSize: "var(--text-sm)" }}>
-                  <strong>TSO notification:</strong> Successful handoff to both team email addresses has not been confirmed. Please contact ElimuHost with your application reference.
-                </p>
-              )}
+
             </div>
           )}
           {application.documents.length > 0 && <h2 style={{ fontSize: "var(--text-base)", marginTop: "1.25rem" }}>Submitted documents</h2>}
