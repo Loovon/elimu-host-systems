@@ -471,13 +471,14 @@ export async function acceptOrder(
 
 export interface CreatePaystackPaymentInput {
   reference: string;
-  invoice_id: number;
+  invoice_id: number | null;
   order_id: number | null;
   payment_type?: "hosting" | "domain_registration" | "tso";
   client_id: number;
   amount_subunit: number;
   currency: "KES" | "USD";
-  authorization_url: string;
+  authorization_url?: string;
+  application_reference?: string;
 }
 
 interface CreatePaystackPaymentResponse {
@@ -494,12 +495,13 @@ export async function createPaystackPayment(
     {
       reference:         input.reference,
       invoice_id:        input.invoice_id,
-      ...(input.order_id !== null ? { order_id: input.order_id } : {}),
+      order_id:          input.order_id,
       payment_type:      input.payment_type ?? "hosting",
       client_id:         input.client_id,
       amount_subunit:    input.amount_subunit,
       currency:          input.currency,
-      authorization_url: input.authorization_url,
+      authorization_url: input.authorization_url ?? "",
+      ...(input.application_reference ? { application_reference: input.application_reference } : {}),
     }
   );
 
@@ -515,9 +517,11 @@ export async function createPaystackPayment(
 
 export interface PaystackPaymentRecord {
   reference: string;
-  invoice_id: number;
+  invoice_id: number | null;
   order_id: number | null;
   payment_type: "hosting" | "domain_registration" | "tso";
+  application_reference?: string | null;
+  authorization_url?: string;
   client_id: number;
   amount_subunit: number;
   currency: "KES" | "USD";
@@ -545,6 +549,13 @@ export async function getPaystackPayment(
     data: result.data as PaystackPaymentRecord,
   };
 }
+export async function attachPaystackAuthorizationUrl(input: { reference: string; authorizationUrl: string }) {
+  return bridgePost<{ attached: boolean }>("AttachPaystackAuthorizationUrl", {
+    reference: input.reference,
+    authorization_url: input.authorizationUrl,
+  });
+}
+
 export interface ClaimPaystackPaymentResult {
   claimed: boolean;
   status: string;
@@ -644,55 +655,6 @@ export async function markPaystackPaymentForReconciliation(input: {
     {
       reference: input.reference,
       error: input.error.slice(0, 500),
-    }
-  );
-}
-
-export interface ExternalTsoPaystackPayment {
-  reference: string; application_reference: string; client_id: number;
-  amount_subunit: number; currency: "KES"; payment_method: "card"|"mobile_money";
-  authorization_url: string; status: string; paystack_transaction_id: string|null;
-}
-export async function createExternalTsoPaystackPayment(input: {
-  reference:string; applicationReference:string; clientId:number; amountSubunit:number;
-  paymentMethod:"card"|"mobile_money";
-}) {
-  return bridgePost<{created:boolean;reference:string;status:string}>("CreateExternalTsoPaystackPayment",{
-    reference:input.reference, application_reference:input.applicationReference, client_id:input.clientId,
-    amount_subunit:input.amountSubunit, currency:"KES", payment_method:input.paymentMethod
-  });
-}
-export async function getExternalTsoPaystackPayment(reference:string) {
-  return bridgePost<ExternalTsoPaystackPayment>("GetExternalTsoPaystackPayment",{reference});
-}
-export async function claimExternalTsoPaystackPayment(reference:string) {
-  return bridgePost<{claimed:boolean;status:string}>("ClaimExternalTsoPaystackPayment",{reference});
-}
-export async function completeExternalTsoPaystackPayment(reference:string,transactionId:string) {
-  return bridgePost<{completed:boolean;status:string;application_reference:string;client_id:number}>(
-    "CompleteExternalTsoPaystackPayment",{reference,transaction_id:transactionId}
-  );
-}
-export async function reconcileExternalTsoPaystackPayment(reference:string,error:string) {
-  return bridgePost<{flagged:boolean;status:string}>("ReconcileExternalTsoPaystackPayment",{reference,error:error.slice(0,500)});
-}
-export async function notifyVerifiedTsoPaystackPayment(reference:string) {
-  return bridgePost<{sent:boolean;status:string}>("NotifyVerifiedTsoPaystackPayment",{reference});
-}
-
-export async function completeVerifiedTsoPaystackPayment(input: {
-  clientId: number;
-  applicationReference: string;
-  paymentReference: string;
-  transactionId: string;
-}) {
-  return bridgePost<{ completed: boolean; status: string }>(
-    "CompleteVerifiedTsoPaystackPayment",
-    {
-      client_id: input.clientId,
-      application_reference: input.applicationReference,
-      payment_reference: input.paymentReference,
-      transaction_id: input.transactionId,
     }
   );
 }
