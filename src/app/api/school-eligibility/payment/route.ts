@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { bridgePost } from "@/lib/whmcs/client";
 import { getSession } from "@/lib/whmcs/session";
-import { createExternalTsoPaystackPayment } from "@/lib/whmcs/actions";
+import { createPaystackPayment, attachPaystackAuthorizationUrl, markPaystackPaymentForReconciliation } from "@/lib/whmcs/actions";
 import { initializePaystackTransaction } from "@/lib/paystack";
 import { isTsoPackage, isTsoPaymentPlan, tsoInstallmentAmount, type TsoPaymentPreference } from "@/lib/tso-packages";
 
@@ -89,9 +89,12 @@ export async function POST(request:Request) {
 
   const paymentReference=`EH-TSO-${session.clientId}-${randomUUID()}`;
   try {
-    const ledger=await createExternalTsoPaystackPayment({
-      reference:paymentReference,applicationReference,clientId:session.clientId,
-      amountSubunit,paymentMethod:paymentMethod as "card"|"mobile_money"
+    // Create the pending row in the established paystack_payments ledger
+    // before contacting Paystack. TSO is a payment_type, not a second ledger.
+    const ledger=await createPaystackPayment({
+      reference:paymentReference,invoice_id:null,order_id:null,payment_type:"tso",
+      client_id:session.clientId,amount_subunit:amountSubunit,currency:"KES",
+      application_reference:applicationReference
     });
     if(!ledger.success||ledger.data.created!==true) throw new Error("TSO payment ledger insert failed");
     const initialized=await initializePaystackTransaction({
@@ -101,8 +104,8 @@ export async function POST(request:Request) {
       metadata:{clientId:session.clientId,applicationReference,paymentType:"tso",paymentReference,package:schoolPackage,paymentPlan}
     });
     if(initialized.reference!==paymentReference) throw new Error("Paystack reference mismatch");
-    const attached=await bridgePost<{attached:boolean}>("AttachExternalTsoPaystackPayment",{
-      reference:paymentReference,authorization_url:initialized.authorizationUrl
+    const attached=await attachPaystackAuthorizationUrl({
+      reference:paymentReference,authorizationUrl:initialized.authorizationUrl
     });
     if(!attached.success||attached.data.attached!==true) throw new Error("Paystack authorization URL could not be attached to the TSO ledger");
     return reply(201,{success:true,message:"Your application is submitted. Continue to Paystack to pay the first instalment.",data:{
@@ -111,7 +114,7 @@ export async function POST(request:Request) {
       payment_reference:paymentReference,amount:planAmount,currency:"KES"
     }});
   } catch(error) {
-    await bridgePost("ReconcileExternalTsoPaystackPayment",{reference:paymentReference,error:"Paystack initialization or authorization URL attachment returned an uncertain result."});
+    await markPaystackPaymentForReconciliation({reference:paymentReference,error:"TSO Paystack initialization or authorization URL attachment returned an uncertain result."});
     console.error("[TSO payment] External Paystack initialization failed:",error);
     return reply(502,{success:false,message:"Your application is submitted, but online payment could not be safely prepared. No payment has been confirmed. Contact ElimuHost with your application reference before retrying.",data:{application_reference:applicationReference,status,payment_status:"pending"}});
   }
