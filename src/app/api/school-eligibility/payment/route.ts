@@ -35,7 +35,8 @@ export async function POST(request:Request) {
   if(!/^ELU-[A-F0-9]{16}$/.test(applicationReference)||(!schoolPackage&&!packageToConfirm)||!isTsoPaymentPlan(paymentPlan)||
      (paymentPreference!=="pay_now"&&paymentPreference!=="arrange_later")||
      (packageToConfirm&&paymentPreference!=="arrange_later")||
-     (paymentPreference==="arrange_later"&&(!["","not_available","mpesa","bank_transfer","cheque","cash","other"].includes(paymentMethod)||paymentDetails.length>1500)))
+     (paymentPreference==="arrange_later"&&(!["","not_available","mpesa","bank_transfer","cheque","cash","other"].includes(paymentMethod)||paymentDetails.length>1500))||
+     (paymentPreference==="pay_now"&&(!["card","mobile_money"].includes(paymentMethod)||paymentDetails.length>0)))
     return reply(400,{success:false,message:"Choose a valid package, payment plan and payment preference."});
   const validatedPaymentPreference: TsoPaymentPreference = paymentPreference;
 
@@ -122,9 +123,9 @@ export async function POST(request:Request) {
     // stop online payment, not make the school believe its application failed.
     // Route the school to its pending tracker and be explicit about whether
     // the TSO notification was accepted.
-    return reply(201,{success:true,message:notificationStatus==="sent"
-      ?"Your application has been submitted. You selected Pay the first instalment now, but online payment could not be started because your WHMCS billing account is reporting a non-KES currency. No Paystack payment was taken. The Elimu TSO notification emails were accepted by the mail server; the team will follow up using your application details."
-      :"Your application has been submitted. You selected Pay the first instalment now, but online payment could not be started because your WHMCS billing account is reporting a non-KES currency. No Paystack payment was taken. We could not confirm that the TSO notification emails were accepted, so please contact ElimuHost with your application reference.",data:{
+    return reply(503,{success:false,message:notificationStatus==="sent"
+      ?"Your application has been submitted and your Pay Now choice is saved, but checkout could not start because your WHMCS account is reporting a non-KES currency. No invoice or Paystack payment was created. The TSO notification emails were accepted by the mail server; please contact ElimuHost with your application reference before retrying."
+      :"Your application has been submitted and your Pay Now choice is saved, but checkout could not start because your WHMCS account is reporting a non-KES currency. No invoice or Paystack payment was created. We could not confirm the TSO notification emails, so please contact ElimuHost with your application reference.",data:{
       application_reference:applicationReference,status,payment_status:"pending",
       payment_issue:"whmcs_currency_mismatch",notification_status:notificationStatus
     }});
@@ -174,6 +175,7 @@ export async function POST(request:Request) {
     const initialized=await initializePaystackTransaction({
       email:billingEmail,
       amount:amountSubunit,currency:"KES",reference:paymentReference,
+      channel:paymentMethod as "card"|"mobile_money",
       metadata:{invoiceId,orderId:null,clientId:session.clientId,applicationReference,paymentType:"tso",package:schoolPackage,paymentPlan}
     });
     if(initialized.reference!==paymentReference)throw new Error("Paystack reference mismatch");
