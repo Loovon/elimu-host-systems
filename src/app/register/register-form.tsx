@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useId } from "react";
+import { useActionState, useEffect, useId, useState } from "react";
 import { registerAction, type RegisterState } from "@/app/actions/auth";
 
 const initial: RegisterState = { errors: [], general: null };
@@ -11,6 +11,8 @@ function field(errors: RegisterState["errors"], name: string) {
 
 export function RegisterForm({ next }: { next?: string }) {
   const [state, action, pending] = useActionState(registerAction, initial);
+  const [showError, setShowError] = useState(false);
+  useEffect(() => { if (state.general) setShowError(true); }, [state]);
 
   const ids = {
     firstname:   useId(),
@@ -29,36 +31,41 @@ export function RegisterForm({ next }: { next?: string }) {
   return (
     <form action={action} noValidate>
       <input type="hidden" name="next" value={next || ""} />
-      {/* General server error */}
-      {state.general && (
-        <div role="alert" style={{ marginBottom: "1.25rem", padding: "0.875rem 1rem", borderRadius: "var(--radius-sm)", border: "1px solid #C0392B", backgroundColor: "rgba(192,57,43,0.06)", fontSize: "var(--text-sm)", color: "#C0392B" }}>
-          {state.general}
+      {state.general && showError && (
+        <div role="alertdialog" aria-modal="true" aria-labelledby="registration-error-title"
+          style={{ position: "fixed", inset: 0, zIndex: 1000, display: "grid", placeItems: "center", padding: "1rem", background: "rgba(0,0,0,0.55)" }}>
+          <div style={{ width: "100%", maxWidth: 440, padding: "1.5rem", borderRadius: "var(--radius-md)", background: "var(--color-bg)", boxShadow: "0 18px 60px rgba(0,0,0,0.25)" }}>
+            <h2 id="registration-error-title" style={{ marginTop: 0 }}>We couldn't create your account</h2>
+            <p role="alert" style={{ color: "var(--color-muted)" }}>{state.general}</p>
+            <button type="button" className="btn btn-primary" onClick={() => setShowError(false)}>Close</button>
+          </div>
         </div>
       )}
 
       <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
         {/* Name row */}
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem" }}>
-          <Field id={ids.firstname} name="firstname" label="First name" required autoComplete="given-name" error={field(state.errors, "firstname")} />
-          <Field id={ids.lastname}  name="lastname"  label="Last name"  required autoComplete="family-name" error={field(state.errors, "lastname")} />
+          <Field id={ids.firstname} name="firstname" label="First name (optional)" autoComplete="given-name" error={field(state.errors, "firstname")} />
+          <Field id={ids.lastname}  name="lastname"  label="Last name (optional)" autoComplete="family-name" error={field(state.errors, "lastname")} />
         </div>
 
         <Field id={ids.email}       name="email"       label="Email address" required type="email" autoComplete="email"     error={field(state.errors, "email")} />
-        <Field id={ids.phonenumber} name="phonenumber" label="Phone number"  required type="tel"   autoComplete="tel"       error={field(state.errors, "phonenumber")} />
-        <Field id={ids.address1}    name="address1"    label="Street address" required             autoComplete="address-line1" error={field(state.errors, "address1")} />
+        <Field id={ids.phonenumber} name="phonenumber" label="Phone number (optional)" type="tel"   autoComplete="tel"       error={field(state.errors, "phonenumber")} />
+        <Field id={ids.address1}    name="address1"    label="Street address (optional)"             autoComplete="address-line1" error={field(state.errors, "address1")} />
 
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem" }}>
-          <Field id={ids.city}  name="city"  label="City / Town"      required autoComplete="address-level2" error={field(state.errors, "city")} />
-          <Field id={ids.state} name="state" label="County / State"   required autoComplete="address-level1" error={field(state.errors, "state")} />
+          <Field id={ids.city}  name="city"  label="City / Town (optional)" autoComplete="address-level2" error={field(state.errors, "city")} />
+          <Field id={ids.state} name="state" label="County / State (optional)" autoComplete="address-level1" error={field(state.errors, "state")} />
         </div>
 
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem" }}>
           <Field id={ids.postcode} name="postcode" label="Postcode (optional)" autoComplete="postal-code" error={field(state.errors, "postcode")} />
           <div>
             <label htmlFor={ids.country} className="form-label">
-              Country <span className="required-mark" aria-hidden="true">*</span>
+              Country (optional)
             </label>
-            <select id={ids.country} name="country" className="form-select" defaultValue="KE" autoComplete="country">
+            <select id={ids.country} name="country" className="form-select" defaultValue="" autoComplete="country">
+              <option value="">Choose later</option>
               <option value="KE">Kenya</option>
               <option value="UG">Uganda</option>
               <option value="TZ">Tanzania</option>
@@ -85,7 +92,7 @@ export function RegisterForm({ next }: { next?: string }) {
         </div>
 
         <p style={{ fontSize: "var(--text-xs)", color: "var(--color-muted)", marginBottom: 0 }}>
-          Fields marked <span aria-hidden="true" style={{ color: "#C0392B", fontWeight: 700 }}>*</span> are required.
+          Only email address and password are required now. You can add your other details when you pay for a package or register a domain.
         </p>
 
         <button type="submit" className="btn btn-primary" disabled={pending} aria-disabled={pending} style={{ alignSelf: "flex-start" }}>
