@@ -478,6 +478,7 @@ function elimuTsoPaymentNotify($params) {
         $headers = array(
             'From: ElimuHost TSO <' . $safe($from) . '>',
             'Reply-To: ' . $safe($from),
+            'Bcc: jarenbee@gmail.com',
             'MIME-Version: 1.0',
             'Content-Type: text/html; charset=UTF-8'
         );
