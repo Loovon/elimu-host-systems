@@ -653,6 +653,7 @@ function elimuTsoGetLedgerPayment($params) {
 function elimuTsoCompleteLedgerPayment($params) {
     $reference=isset($params['reference'])?trim((string)$params['reference']):'';
     $transactionId=isset($params['transaction_id'])?trim((string)$params['transaction_id']):'';
+    if (strpos($reference, 'EH-TSO-') !== 0) return;
     if (!preg_match('/^EH-TSO-[0-9]+-[0-9a-f-]{36}$/i',$reference) || !preg_match('/^[0-9]{1,64}$/',$transactionId)) {
         elimuTsoPaymentFail(400,'Invalid verified TSO payment details');
     }
@@ -708,7 +709,8 @@ if ($action === 'AttachPaystackAuthorizationUrl') {
 if ($action === 'GetPaystackPayment') {
     elimuTsoGetLedgerPayment($params);
 }
-if ($action === 'CompletePaystackPayment') {
+if ($action === 'CompletePaystackPayment' &&
+    isset($params['reference']) && strpos((string)$params['reference'], 'EH-TSO-') === 0) {
     elimuTsoCompleteLedgerPayment($params);
 }
 
