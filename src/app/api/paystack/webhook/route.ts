@@ -168,7 +168,7 @@ export async function POST(request: NextRequest) {
   // A successful charge event must contain an ElimuHost payment reference.
   if (
     !reference ||
-    !/^EH-\d+-[0-9a-f-]{36}$/i.test(reference)
+    !/^EH-(?:TSO-)?\d+-[0-9a-f-]{36}$/i.test(reference)
   ) {
     const updateResult = await updatePaystackWebhookEvent({
       event_hash: eventHash,
