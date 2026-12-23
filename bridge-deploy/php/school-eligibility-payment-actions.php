@@ -370,7 +370,8 @@ function elimuTsoPaymentNotify($params) {
 
         $query = $pdo->prepare(
             "SELECT sp.package, sp.payment_plan, sp.payment_preference, sp.installment_amount,
-                    sp.currency, sp.payment_status, sp.invoice_id, sp.payment_reference,
+                    sp.currency, sp.payment_status, sp.payment_method, sp.payment_details,
+                    sp.invoice_id, sp.payment_reference,
                     sp.notification_status, sp.notification_sent_at,
                     sp.notification_registrations_sent, sp.notification_other_services_sent,
                     p.status AS ledger_status, p.paystack_transaction_id, p.verified_at
@@ -684,7 +685,10 @@ function elimuTsoCompleteLedgerPayment($params) {
             WHERE reference=:reference AND payment_type='tso' AND invoice_id IS NULL AND order_id IS NULL
               AND status IN ('processing','succeeded') AND (paystack_transaction_id IS NULL OR paystack_transaction_id=:same_transaction)");
         $update->execute(array(':transaction_id'=>$transactionId,':reference'=>$reference,':same_transaction'=>$transactionId));
-        $updatePlan=$pdo->prepare("UPDATE school_eligibility_payment_plans SET payment_status='paid',updated_at=UTC_TIMESTAMP()
+        $updatePlan=$pdo->prepare("UPDATE school_eligibility_payment_plans
+            SET payment_status='paid', notification_status='pending', notification_sent_at=NULL,
+                notification_registrations_sent=0, notification_other_services_sent=0,
+                notification_last_error=NULL, updated_at=UTC_TIMESTAMP()
             WHERE application_reference=:app AND client_id=:client AND payment_reference=:reference");
         $updatePlan->execute(array(':app'=>$plan['application_reference'],':client'=>(int)$payment['client_id'],':reference'=>$reference));
         if ($update->rowCount()!==1 && $payment['status']!=='succeeded') {
