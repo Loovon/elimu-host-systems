@@ -135,6 +135,19 @@ export async function POST(request: NextRequest) {
   // Already completed or currently being processed.
   // Acknowledge it without running settlement twice.
   if (!claim.claimed) {
+    // A duplicate successful TSO event is also a safe opportunity to retry
+    // any per-recipient notification that previously failed or was partial.
+    if (payload.event === "charge.success" && reference?.startsWith("EH-TSO-")) {
+      try {
+        const settlement = await settlePaystackPayment(reference);
+        if (!settlement.success && settlement.status === "processing") {
+          return jsonResponse(500, { received: false, retry: true });
+        }
+      } catch (error) {
+        console.error("Duplicate TSO webhook notification retry failed:", error);
+        return jsonResponse(500, { received: false, retry: true });
+      }
+    }
     return jsonResponse(200, {
       received: true,
       duplicate: claim.duplicate,
