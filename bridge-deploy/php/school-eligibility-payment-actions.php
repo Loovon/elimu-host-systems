@@ -532,7 +532,7 @@ function elimuTsoCreateLedgerPayment($params) {
     $currency = isset($params['currency']) ? strtoupper((string)$params['currency']) : '';
     $invoiceId = array_key_exists('invoice_id', $params) && $params['invoice_id'] !== null ? (int)$params['invoice_id'] : null;
     $orderId = array_key_exists('order_id', $params) && $params['order_id'] !== null ? (int)$params['order_id'] : null;
-    if ($clientId <= 0 || !preg_match('/^EH-' . $clientId . '-[0-9a-f-]{36}$/i', $reference) ||
+    if ($clientId <= 0 || !preg_match('/^EH-TSO-' . $clientId . '-[0-9a-f-]{36}$/i', $reference) ||
         !preg_match('/^ELU-[A-F0-9]{16}$/', $applicationReference) || $amount <= 0 ||
         $currency !== 'KES' || $invoiceId !== null || $orderId !== null ||
         (isset($params['payment_type']) && $params['payment_type'] !== 'tso')) {
@@ -606,7 +606,7 @@ function elimuTsoAttachLedgerAuthorization($params) {
     $reference = isset($params['reference']) ? trim((string)$params['reference']) : '';
     $url = isset($params['authorization_url']) ? trim((string)$params['authorization_url']) : '';
     $host = parse_url($url, PHP_URL_HOST);
-    if (!preg_match('/^EH-[0-9]+-[0-9a-f-]{36}$/i',$reference) ||
+    if (!preg_match('/^EH-TSO-[0-9]+-[0-9a-f-]{36}$/i',$reference) ||
         !filter_var($url,FILTER_VALIDATE_URL) || parse_url($url,PHP_URL_SCHEME) !== 'https' ||
         !is_string($host) || strtolower($host) !== 'checkout.paystack.com') {
         elimuTsoPaymentFail(400,'Invalid Paystack authorization URL');
@@ -653,7 +653,7 @@ function elimuTsoGetLedgerPayment($params) {
 function elimuTsoCompleteLedgerPayment($params) {
     $reference=isset($params['reference'])?trim((string)$params['reference']):'';
     $transactionId=isset($params['transaction_id'])?trim((string)$params['transaction_id']):'';
-    if (!preg_match('/^EH-[0-9]+-[0-9a-f-]{36}$/i',$reference) || !preg_match('/^[0-9]{1,64}$/',$transactionId)) {
+    if (!preg_match('/^EH-TSO-[0-9]+-[0-9a-f-]{36}$/i',$reference) || !preg_match('/^[0-9]{1,64}$/',$transactionId)) {
         elimuTsoPaymentFail(400,'Invalid verified TSO payment details');
     }
     $pdo=null;
