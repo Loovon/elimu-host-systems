@@ -655,12 +655,11 @@ export interface ExternalTsoPaystackPayment {
 }
 export async function createExternalTsoPaystackPayment(input: {
   reference:string; applicationReference:string; clientId:number; amountSubunit:number;
-  paymentMethod:"card"|"mobile_money"; authorizationUrl:string;
+  paymentMethod:"card"|"mobile_money";
 }) {
   return bridgePost<{created:boolean;reference:string;status:string}>("CreateExternalTsoPaystackPayment",{
     reference:input.reference, application_reference:input.applicationReference, client_id:input.clientId,
-    amount_subunit:input.amountSubunit, currency:"KES", payment_method:input.paymentMethod,
-    authorization_url:input.authorizationUrl
+    amount_subunit:input.amountSubunit, currency:"KES", payment_method:input.paymentMethod
   });
 }
 export async function getExternalTsoPaystackPayment(reference:string) {
