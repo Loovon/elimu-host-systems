@@ -30,7 +30,7 @@ function elimuTsoPaymentPlanSave($params) {
     $currency = isset($params['currency']) ? strtoupper((string)$params['currency']) : '';
     $paymentMethod = isset($params['payment_method']) ? trim((string)$params['payment_method']) : '';
     $paymentDetails = isset($params['payment_details']) ? trim((string)$params['payment_details']) : '';
-    if (!in_array($paymentMethod, array('', 'not_available', 'mpesa', 'bank_transfer', 'cheque', 'cash', 'other'), true) || strlen($paymentDetails) > 1500) {
+    if (!in_array($paymentMethod, array('', 'not_available', 'mpesa', 'bank_transfer', 'cheque', 'cash', 'other', 'card', 'mobile_money'), true) || strlen($paymentDetails) > 1500) {
         elimuTsoPaymentFail(400, 'Invalid preferred payment details');
     }
 
